@@ -256,6 +256,8 @@ Each office adds a twist mechanic.
 
 ## 13. Technical Plan
 
+> Full technical detail lives in [ARCHITECTURE.md](ARCHITECTURE.md). This section is the summary.
+
 ### Engine
 **Recommended: Unity (C#).** Most mature ecosystem for indie online co-op with proximity chat; abundant tutorials and Steam integration libraries.
 **Alternative: Godot 4** if a free/open-source engine and a lighter editor are preferred, accepting fewer multiplayer examples at 10-player scale.
