@@ -1,0 +1,2 @@
+Vendored from https://github.com/FirstGearGames/FishySteamworks at commit 0320459 (FishySteamworks v4.1.1). BSD 2-Clause, see LICENSE.txt.
+Removed: SteamManager.unitypackage (we use PaperPushers.Platform.SteamBootstrap) and package.json.

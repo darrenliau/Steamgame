@@ -1,0 +1,158 @@
+using FishNet.Object;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PaperPushers.Player
+{
+    /// <summary>
+    /// First/third-person movement for the local (owning) player.
+    /// Movement is client-authoritative (ARCHITECTURE.md §4.2): the owner moves itself and
+    /// FishNet's NetworkTransform (Client Authoritative) syncs the result to everyone else.
+    ///
+    /// Controls: WASD move · Shift sprint · Space jump · Mouse look · V toggle 1st/3rd person ·
+    /// Esc free cursor (click to re-capture).
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public class PlayerController : NetworkBehaviour
+    {
+        [Header("Movement")]
+        [SerializeField] private float walkSpeed = 4f;
+        [SerializeField] private float sprintSpeed = 6.5f;
+        [SerializeField] private float jumpHeight = 1.0f;
+        [SerializeField] private float gravity = -20f;
+
+        [Header("Camera")]
+        [Tooltip("Empty child at head height. Pitch (look up/down) rotates this.")]
+        [SerializeField] private Transform cameraPivot;
+        [Tooltip("Camera under cameraPivot. Disabled until we know we own this player.")]
+        [SerializeField] private Camera playerCamera;
+        [SerializeField] private float mouseSensitivity = 0.1f;
+        [SerializeField] private Vector3 thirdPersonOffset = new Vector3(0.6f, 0.3f, -3f);
+
+        [Header("Body")]
+        [Tooltip("Renderers of this player's own body. Shadows-only in first person so they don't block the view.")]
+        [SerializeField] private Renderer[] bodyRenderers = new Renderer[0];
+
+        /// <summary>True when the cursor is captured and the player is steering with the mouse.</summary>
+        public static bool LocalCursorCaptured => Cursor.lockState == CursorLockMode.Locked;
+
+        private CharacterController _controller;
+        private GameObject _sceneCamera;
+        private float _verticalVelocity;
+        private float _pitch;
+        private bool _thirdPerson;
+
+        private void Awake()
+        {
+            _controller = GetComponent<CharacterController>();
+            // Every copy of the player starts with its camera off; only the owner enables theirs.
+            if (playerCamera != null)
+                playerCamera.gameObject.SetActive(false);
+        }
+
+        public override void OnStartClient()
+        {
+            base.OnStartClient();
+            if (!IsOwner)
+                return;
+
+            // Swap the scene's overview camera for our own.
+            Camera current = Camera.main;
+            if (current != null && current != playerCamera)
+            {
+                _sceneCamera = current.gameObject;
+                _sceneCamera.SetActive(false);
+            }
+
+            playerCamera.gameObject.SetActive(true);
+            SetThirdPerson(false);
+            SetCursorCaptured(true);
+        }
+
+        public override void OnStopClient()
+        {
+            base.OnStopClient();
+            if (!IsOwner)
+                return;
+
+            if (_sceneCamera != null)
+                _sceneCamera.SetActive(true);
+            SetCursorCaptured(false);
+        }
+
+        private void Update()
+        {
+            if (!IsOwner)
+                return;
+
+            HandleCursorAndView();
+            HandleLook();
+            HandleMovement();
+        }
+
+        private void HandleCursorAndView()
+        {
+            if (PlayerInputReader.EscapePressed)
+                SetCursorCaptured(false);
+            else if (PlayerInputReader.PrimaryClickPressed && !LocalCursorCaptured && !DevUiHasMouse())
+                SetCursorCaptured(true);
+
+            if (PlayerInputReader.ToggleViewPressed)
+                SetThirdPerson(!_thirdPerson);
+        }
+
+        private void HandleLook()
+        {
+            if (!LocalCursorCaptured)
+                return;
+
+            // Mouse delta is already per-frame: don't multiply by deltaTime.
+            Vector2 look = PlayerInputReader.LookDelta * mouseSensitivity;
+            transform.Rotate(0f, look.x, 0f);                 // yaw turns the whole body
+            _pitch = Mathf.Clamp(_pitch - look.y, -80f, 80f); // pitch only tilts the camera
+            cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+        }
+
+        private void HandleMovement()
+        {
+            // Movement keys still work with a free cursor so you can walk while a menu is open.
+            Vector2 input = PlayerInputReader.Move;
+            float speed = PlayerInputReader.Sprint ? sprintSpeed : walkSpeed;
+            Vector3 move = (transform.right * input.x + transform.forward * input.y) * speed;
+
+            if (_controller.isGrounded)
+            {
+                if (_verticalVelocity < 0f)
+                    _verticalVelocity = -2f; // keeps the controller snapped to the ground
+                if (PlayerInputReader.JumpPressed)
+                    _verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+            }
+
+            _verticalVelocity += gravity * Time.deltaTime;
+            move.y = _verticalVelocity;
+            _controller.Move(move * Time.deltaTime);
+        }
+
+        private void SetThirdPerson(bool thirdPerson)
+        {
+            _thirdPerson = thirdPerson;
+            playerCamera.transform.localPosition = thirdPerson ? thirdPersonOffset : Vector3.zero;
+
+            ShadowCastingMode mode = thirdPerson ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly;
+            foreach (Renderer r in bodyRenderers)
+            {
+                if (r != null)
+                    r.shadowCastingMode = mode;
+            }
+        }
+
+        private static void SetCursorCaptured(bool captured)
+        {
+            Cursor.lockState = captured ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !captured;
+        }
+
+        /// <summary>Avoid re-capturing the cursor when the click was meant for the debug menu.</summary>
+        private static bool DevUiHasMouse() => PaperPushers.Networking.DevMenu.IsPointerOverMenu;
+    }
+}

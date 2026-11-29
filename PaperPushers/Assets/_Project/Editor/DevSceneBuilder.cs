@@ -1,0 +1,446 @@
+using System.Collections.Generic;
+using System.IO;
+using FishNet.Component.Spawning;
+using FishNet.Component.Transforming;
+using FishNet.Managing;
+using FishNet.Managing.Transporting;
+using FishNet.Object;
+using FishNet.Transporting;
+using FishNet.Transporting.Multipass;
+using FishNet.Transporting.Tugboat;
+using PaperPushers.Networking;
+using PaperPushers.Platform;
+using PaperPushers.Player;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using SteamTransport = FishySteamworks.FishySteamworks;
+
+namespace PaperPushers.EditorTools
+{
+    /// <summary>
+    /// Generates everything needed for milestones 1–3 (docs/SETUP.md):
+    /// materials, the networked Player prefab, a greybox office scene and a fully wired NetworkManager.
+    /// Safe to re-run: it overwrites the generated assets.
+    /// </summary>
+    public static class DevSceneBuilder
+    {
+        private const string Root = "Assets/_Project";
+        private const string MaterialsDir = Root + "/Materials";
+        private const string PrefabsDir = Root + "/Prefabs";
+        private const string ScenesDir = Root + "/Scenes";
+        private const string PlayerPrefabPath = PrefabsDir + "/Player.prefab";
+        private const string ScenePath = ScenesDir + "/Office_PaperclipCo.unity";
+        private const int MaxPlayers = 10;
+
+        private static Font _font;
+        private static Material _fontMaterial;
+        private static readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>();
+
+        [MenuItem("Paper Pushers/Setup/Build Dev Scene", priority = 0)]
+        public static void BuildDevScene()
+        {
+            if (File.Exists(ScenePath) &&
+                !EditorUtility.DisplayDialog("Rebuild dev scene?",
+                    $"This overwrites:\n• {ScenePath}\n• {PlayerPrefabPath}\n• generated materials\n\nContinue?",
+                    "Rebuild", "Cancel"))
+                return;
+
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+
+            try
+            {
+                EditorUtility.DisplayProgressBar("Paper Pushers", "Configuring project…", 0.1f);
+                ConfigurePlayerSettings();
+                EnsureFolders();
+                LoadFont();
+
+                EditorUtility.DisplayProgressBar("Paper Pushers", "Creating materials…", 0.2f);
+                CreateMaterials();
+
+                EditorUtility.DisplayProgressBar("Paper Pushers", "Building Player prefab…", 0.4f);
+                NetworkObject playerPrefab = BuildPlayerPrefab();
+
+                EditorUtility.DisplayProgressBar("Paper Pushers", "Building office scene…", 0.6f);
+                BuildScene(playerPrefab);
+
+                EditorUtility.DisplayProgressBar("Paper Pushers", "Refreshing FishNet prefabs…", 0.9f);
+                // Make sure FishNet's DefaultPrefabObjects knows about the new Player prefab.
+                if (!EditorApplication.ExecuteMenuItem("Tools/Fish-Networking/Utility/Refresh Default Prefabs"))
+                    Debug.LogWarning("[Setup] Couldn't run FishNet's 'Refresh Default Prefabs' menu — run it manually if spawning fails.");
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+
+            Debug.Log($"[Setup] Done. Open {ScenePath}, press Play, then click 'Host' in the Dev Menu.");
+        }
+
+        // ------------------------------------------------------------------ project
+
+        private static void ConfigurePlayerSettings()
+        {
+            PlayerSettings.companyName = "Paper Pushers Team";
+            PlayerSettings.productName = "Paper Pushers";
+            PlayerSettings.runInBackground = true;           // essential when testing several instances
+            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            PlayerSettings.defaultScreenWidth = 1280;
+            PlayerSettings.defaultScreenHeight = 720;
+            PlayerSettings.resizableWindow = true;
+            PlayerSettings.visibleInBackground = true;
+        }
+
+        private static void EnsureFolders()
+        {
+            foreach (string dir in new[] { MaterialsDir, PrefabsDir, ScenesDir })
+            {
+                if (AssetDatabase.IsValidFolder(dir))
+                    continue;
+                string parent = Path.GetDirectoryName(dir).Replace('\\', '/');
+                AssetDatabase.CreateFolder(parent, Path.GetFileName(dir));
+            }
+        }
+
+        private static void LoadFont()
+        {
+            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _fontMaterial = _font != null ? _font.material : null;
+        }
+
+        // ------------------------------------------------------------------ materials
+
+        private static void CreateMaterials()
+        {
+            Materials.Clear();
+            Shader shader = DefaultShader();
+            CreateMaterial("Floor", new Color(0.72f, 0.74f, 0.72f), shader);
+            CreateMaterial("Wall", new Color(0.95f, 0.94f, 0.90f), shader);
+            CreateMaterial("Desk", new Color(0.62f, 0.47f, 0.32f), shader);
+            CreateMaterial("Tech", new Color(0.22f, 0.25f, 0.30f), shader);
+            CreateMaterial("Carpet", new Color(0.35f, 0.45f, 0.60f), shader);
+            CreateMaterial("Kitchen", new Color(0.85f, 0.88f, 0.90f), shader);
+            CreateMaterial("Boss", new Color(0.55f, 0.15f, 0.15f), shader);
+            CreateMaterial("Player_Body", Color.white, shader);   // tinted per player at runtime
+            CreateMaterial("Player_Nose", new Color(0.15f, 0.15f, 0.15f), shader);
+        }
+
+        /// <summary>The default lit shader of whatever render pipeline is active (Standard or URP Lit).</summary>
+        private static Shader DefaultShader()
+        {
+            GameObject probe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Shader shader = probe.GetComponent<Renderer>().sharedMaterial.shader;
+            Object.DestroyImmediate(probe);
+            return shader;
+        }
+
+        private static void CreateMaterial(string name, Color colour, Shader shader)
+        {
+            string path = $"{MaterialsDir}/{name}.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else
+            {
+                mat.shader = shader;
+            }
+            mat.color = colour;
+            EditorUtility.SetDirty(mat);
+            Materials[name] = mat;
+        }
+
+        // ------------------------------------------------------------------ player prefab
+
+        private static NetworkObject BuildPlayerPrefab()
+        {
+            GameObject root = new GameObject("Player");
+
+            CharacterController cc = root.AddComponent<CharacterController>();
+            cc.center = new Vector3(0f, 1f, 0f);
+            cc.height = 2f;
+            cc.radius = 0.4f;
+            cc.stepOffset = 0.35f;
+
+            GameObject body = Primitive(PrimitiveType.Capsule, "Body", root.transform, new Vector3(0f, 1f, 0f), new Vector3(0.8f, 1f, 0.8f), "Player_Body", keepCollider: false);
+            GameObject nose = Primitive(PrimitiveType.Cube, "Nose", root.transform, new Vector3(0f, 1.6f, 0.45f), new Vector3(0.2f, 0.2f, 0.3f), "Player_Nose", keepCollider: false);
+
+            GameObject pivot = new GameObject("CameraPivot");
+            pivot.transform.SetParent(root.transform, false);
+            pivot.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+
+            GameObject camGo = new GameObject("PlayerCamera");
+            camGo.transform.SetParent(pivot.transform, false);
+            Camera cam = camGo.AddComponent<Camera>();
+            cam.nearClipPlane = 0.05f;
+            cam.fieldOfView = 75f;
+            camGo.AddComponent<AudioListener>();
+            camGo.tag = "MainCamera"; // only the owner's camera is ever active
+            camGo.SetActive(false);
+
+            TextMesh nameTag = CreateText("NameTag", root.transform, new Vector3(0f, 2.35f, 0f), "Worker", 0.045f, Color.white);
+
+            // Networking — NetworkObject first so FishNet doesn't auto-add a second one.
+            root.AddComponent<NetworkObject>();
+            NetworkTransform nt = root.AddComponent<NetworkTransform>();
+            SetProperty(nt, "_clientAuthoritative", p => p.boolValue = true);
+
+            PlayerController controller = root.AddComponent<PlayerController>();
+            SetProperty(controller, "cameraPivot", p => p.objectReferenceValue = pivot.transform);
+            SetProperty(controller, "playerCamera", p => p.objectReferenceValue = cam);
+            SetArray(controller, "bodyRenderers", body.GetComponent<Renderer>(), nose.GetComponent<Renderer>());
+
+            PlayerIdentity identity = root.AddComponent<PlayerIdentity>();
+            SetProperty(identity, "nameTag", p => p.objectReferenceValue = nameTag);
+            SetArray(identity, "tintedRenderers", body.GetComponent<Renderer>());
+
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
+            Object.DestroyImmediate(root);
+            return prefab.GetComponent<NetworkObject>();
+        }
+
+        // ------------------------------------------------------------------ scene
+
+        private static void BuildScene(NetworkObject playerPrefab)
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+
+            // Overview camera shown before you connect (PlayerController swaps it for the player camera).
+            Camera overview = Camera.main;
+            if (overview != null)
+            {
+                overview.transform.SetPositionAndRotation(new Vector3(0f, 24f, -27f), Quaternion.Euler(48f, 0f, 0f));
+                overview.backgroundColor = new Color(0.55f, 0.75f, 0.95f);
+            }
+
+            BuildOffice();
+            Transform[] spawns = BuildSpawnPoints();
+            BuildNetworking(playerPrefab, spawns);
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        }
+
+        /// <summary>Greybox of "Paperclip &amp; Co." (GDD §12): open plan, meeting room, boss office, break room, supply closet.</summary>
+        private static void BuildOffice()
+        {
+            Transform office = new GameObject("Office").transform;
+
+            // Shell: 40 × 30 m floor, 3 m walls.
+            Box("Floor", office, new Vector3(0f, -0.1f, 0f), new Vector3(40f, 0.2f, 30f), "Floor");
+            WallAlongX(office, 15f, -20f, 20f);   // north
+            WallAlongX(office, -15f, -20f, -2f);  // south (with entrance gap)
+            WallAlongX(office, -15f, 2f, 20f);
+            WallAlongZ(office, -20f, -15f, 15f);  // west
+            WallAlongZ(office, 20f, -15f, 15f);   // east
+
+            // Open-plan desks (2 rows × 5) with monitors.
+            Transform desks = new GameObject("OpenPlan").transform;
+            desks.SetParent(office, false);
+            float[] rows = { -4f, 1f };
+            for (int r = 0; r < rows.Length; r++)
+            {
+                for (int c = 0; c < 5; c++)
+                {
+                    float x = -12f + c * 4f;
+                    Box($"Desk_{r}_{c}", desks, new Vector3(x, 0.375f, rows[r]), new Vector3(1.6f, 0.75f, 0.8f), "Desk");
+                    Box($"Monitor_{r}_{c}", desks, new Vector3(x, 0.95f, rows[r] + 0.2f), new Vector3(0.6f, 0.4f, 0.05f), "Tech");
+                }
+            }
+
+            // Meeting room (north-east) with a door gap.
+            Transform meeting = Room(office, "MeetingRoom");
+            WallAlongX(meeting, 5f, 8f, 12f);
+            WallAlongX(meeting, 5f, 14f, 20f);
+            WallAlongZ(meeting, 8f, 5f, 15f);
+            Box("Carpet", meeting, new Vector3(14f, 0.01f, 10f), new Vector3(11.6f, 0.02f, 9.6f), "Carpet", keepCollider: false);
+            Box("MeetingTable", meeting, new Vector3(14f, 0.375f, 10f), new Vector3(4f, 0.75f, 2f), "Desk");
+            Box("Projector", meeting, new Vector3(19.7f, 1.6f, 10f), new Vector3(0.1f, 1.5f, 2.5f), "Tech");
+            Sign(meeting, "MEETING ROOM", new Vector3(13f, 3.3f, 5f));
+
+            // Boss office (north-west).
+            Transform boss = Room(office, "BossOffice");
+            WallAlongX(boss, 7f, -20f, -14f);
+            WallAlongX(boss, 7f, -12f, -10f);
+            WallAlongZ(boss, -10f, 7f, 15f);
+            Box("BossDesk", boss, new Vector3(-15f, 0.4f, 12f), new Vector3(3f, 0.8f, 1.2f), "Boss");
+            Sign(boss, "THE BOSS", new Vector3(-13f, 3.3f, 7f));
+
+            // Break room (south-east): fridge + microwave for future forbidden tasks.
+            Transform breakRoom = Room(office, "BreakRoom");
+            WallAlongX(breakRoom, -6f, 10f, 13f);
+            WallAlongX(breakRoom, -6f, 15f, 20f);
+            WallAlongZ(breakRoom, 10f, -15f, -6f);
+            Box("Counter", breakRoom, new Vector3(19.2f, 0.45f, -10.5f), new Vector3(1.2f, 0.9f, 6f), "Kitchen");
+            Box("Fridge", breakRoom, new Vector3(19.2f, 1f, -14f), new Vector3(1.2f, 2f, 1.2f), "Kitchen");
+            Box("Microwave", breakRoom, new Vector3(19.2f, 1.08f, -9f), new Vector3(0.6f, 0.35f, 0.45f), "Tech");
+            Box("BreakTable", breakRoom, new Vector3(14f, 0.375f, -11f), new Vector3(2f, 0.75f, 2f), "Desk");
+            Sign(breakRoom, "BREAK ROOM", new Vector3(14f, 3.3f, -6f));
+
+            // Supply closet (south-west): a good napping spot.
+            Transform closet = Room(office, "SupplyCloset");
+            WallAlongX(closet, -10f, -20f, -18f);
+            WallAlongX(closet, -10f, -16.5f, -15f);
+            WallAlongZ(closet, -15f, -15f, -10f);
+            Box("Shelves", closet, new Vector3(-19.5f, 1f, -12.5f), new Vector3(0.8f, 2f, 4f), "Desk");
+            Sign(closet, "SUPPLIES", new Vector3(-17.25f, 3.3f, -10f));
+
+            // Reception + copier.
+            Box("ReceptionDesk", office, new Vector3(0f, 0.5f, -12f), new Vector3(4f, 1f, 1f), "Desk");
+            Box("Copier", office, new Vector3(-8f, 0.6f, -13f), new Vector3(1.2f, 1.2f, 0.8f), "Tech");
+            Sign(office, "PAPERCLIP & CO.", new Vector3(0f, 2.6f, -14.8f));
+        }
+
+        private static Transform[] BuildSpawnPoints()
+        {
+            Transform parent = new GameObject("SpawnPoints").transform;
+            Transform[] spawns = new Transform[MaxPlayers];
+            Vector3 centre = new Vector3(0f, 0.05f, -8f);
+            for (int i = 0; i < MaxPlayers; i++)
+            {
+                float angle = i * Mathf.PI * 2f / MaxPlayers;
+                Transform t = new GameObject($"SpawnPoint_{i + 1}").transform;
+                t.SetParent(parent, false);
+                t.position = centre + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 2.5f;
+                t.rotation = Quaternion.LookRotation(Vector3.forward); // face into the office
+                spawns[i] = t;
+            }
+            return spawns;
+        }
+
+        private static void BuildNetworking(NetworkObject playerPrefab, Transform[] spawns)
+        {
+            GameObject nmGo = new GameObject("NetworkManager");
+            NetworkManager networkManager = nmGo.AddComponent<NetworkManager>();
+
+            Tugboat tugboat = nmGo.AddComponent<Tugboat>();
+            SteamTransport steam = nmGo.AddComponent<SteamTransport>();
+            SetProperty(steam, "_peerToPeer", p => p.boolValue = true); // use the Steam relay
+            Multipass multipass = nmGo.AddComponent<Multipass>();
+            SetArray(multipass, "_transports", tugboat, steam);
+
+            TransportManager transportManager = nmGo.GetComponent<TransportManager>();
+            if (transportManager == null)
+                transportManager = nmGo.AddComponent<TransportManager>();
+            SetProperty(transportManager, "Transport", p => p.objectReferenceValue = multipass);
+
+            PlayerSpawner spawner = nmGo.AddComponent<PlayerSpawner>();
+            spawner.SetPlayerPrefab(playerPrefab);
+            spawner.Spawns = spawns;
+            EditorUtility.SetDirty(spawner);
+
+            ConnectionManager connection = nmGo.AddComponent<ConnectionManager>();
+            SetProperty(connection, "networkManager", p => p.objectReferenceValue = networkManager);
+            SetProperty(connection, "multipass", p => p.objectReferenceValue = multipass);
+            SetProperty(connection, "localTransport", p => p.objectReferenceValue = tugboat);
+            SetProperty(connection, "steamTransport", p => p.objectReferenceValue = steam);
+
+            nmGo.AddComponent<DevMenu>();
+
+            GameObject steamGo = new GameObject("Steam");
+            steamGo.AddComponent<SteamBootstrap>();
+            steamGo.AddComponent<SteamLobby>();
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        private static Transform Room(Transform parent, string name)
+        {
+            Transform t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            return t;
+        }
+
+        /// <summary>A 3 m high wall running along the X axis at the given Z.</summary>
+        private static void WallAlongX(Transform parent, float z, float x0, float x1)
+        {
+            float length = Mathf.Abs(x1 - x0);
+            Box($"Wall_X{z}_{x0}", parent, new Vector3((x0 + x1) * 0.5f, 1.5f, z), new Vector3(length, 3f, 0.3f), "Wall");
+        }
+
+        /// <summary>A 3 m high wall running along the Z axis at the given X.</summary>
+        private static void WallAlongZ(Transform parent, float x, float z0, float z1)
+        {
+            float length = Mathf.Abs(z1 - z0);
+            Box($"Wall_Z{x}_{z0}", parent, new Vector3(x, 1.5f, (z0 + z1) * 0.5f), new Vector3(0.3f, 3f, length), "Wall");
+        }
+
+        private static GameObject Box(string name, Transform parent, Vector3 position, Vector3 scale, string material, bool keepCollider = true)
+        {
+            GameObject go = Primitive(PrimitiveType.Cube, name, parent, position, scale, material, keepCollider);
+            go.isStatic = true;
+            return go;
+        }
+
+        private static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 localPosition, Vector3 scale, string material, bool keepCollider)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = scale;
+            if (!keepCollider)
+                Object.DestroyImmediate(go.GetComponent<Collider>());
+            if (Materials.TryGetValue(material, out Material mat))
+                go.GetComponent<Renderer>().sharedMaterial = mat;
+            return go;
+        }
+
+        private static void Sign(Transform parent, string text, Vector3 position)
+        {
+            // Two-sided: one label facing each way through the doorway.
+            CreateText($"Sign_{text}", parent, position + new Vector3(0f, 0f, -0.2f), text, 0.06f, new Color(0.15f, 0.15f, 0.2f));
+            TextMesh back = CreateText($"Sign_{text}_Back", parent, position + new Vector3(0f, 0f, 0.2f), text, 0.06f, new Color(0.15f, 0.15f, 0.2f));
+            back.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+        }
+
+        private static TextMesh CreateText(string name, Transform parent, Vector3 localPosition, string text, float characterSize, Color colour)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            TextMesh tm = go.AddComponent<TextMesh>();
+            tm.text = text;
+            tm.characterSize = characterSize;
+            tm.fontSize = 64;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.color = colour;
+            if (_font != null)
+            {
+                tm.font = _font;
+                go.GetComponent<MeshRenderer>().sharedMaterial = _fontMaterial;
+            }
+            return tm;
+        }
+
+        private static void SetProperty(Object target, string propertyName, System.Action<SerializedProperty> set)
+        {
+            SerializedObject so = new SerializedObject(target);
+            SerializedProperty prop = so.FindProperty(propertyName);
+            if (prop == null)
+            {
+                Debug.LogError($"[Setup] {target.GetType().Name} has no serialized field '{propertyName}'. " +
+                               "The library version may have changed — set it by hand in the inspector.");
+                return;
+            }
+            set(prop);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void SetArray(Object target, string propertyName, params Object[] values)
+        {
+            SetProperty(target, propertyName, prop =>
+            {
+                prop.arraySize = values.Length;
+                for (int i = 0; i < values.Length; i++)
+                    prop.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+            });
+        }
+    }
+}

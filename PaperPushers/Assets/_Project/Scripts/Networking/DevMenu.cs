@@ -1,0 +1,143 @@
+using PaperPushers.Platform;
+using PaperPushers.Player;
+using UnityEngine;
+
+namespace PaperPushers.Networking
+{
+    /// <summary>
+    /// Temporary IMGUI debug menu for milestones 1–3: host/join locally or over Steam.
+    /// Replaced by a real main menu later. Press F1 to hide/show; Esc frees the mouse to click it.
+    /// </summary>
+    public class DevMenu : MonoBehaviour
+    {
+        private const float Width = 300f;
+
+        /// <summary>True while the mouse is over the menu (so a click doesn't re-capture the cursor).</summary>
+        public static bool IsPointerOverMenu { get; private set; }
+
+        [SerializeField] private string localAddress = "localhost";
+
+        private bool _visible = true;
+        private Rect _area;
+
+        private void Update()
+        {
+            if (PlayerInputReader.ToggleMenuPressed)
+                _visible = !_visible;
+
+            float scale = UiScale();
+            Vector2 pointer = PlayerInputReader.MousePosition; // bottom-left origin
+            Vector2 mouse = new Vector2(pointer.x, Screen.height - pointer.y) / scale;
+            IsPointerOverMenu = _visible && !PlayerController.LocalCursorCaptured && _area.Contains(mouse);
+        }
+
+        private void OnGUI()
+        {
+            if (!_visible)
+                return;
+
+            float scale = UiScale();
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+
+            ConnectionManager conn = ConnectionManager.Instance;
+            SteamLobby lobby = SteamLobby.Instance;
+
+            GUILayout.BeginArea(new Rect(10, 10, Width, Screen.height / scale - 20));
+            GUILayout.BeginVertical(GUI.skin.box);
+
+            GUILayout.Label("<b>Paper Pushers — Dev Menu</b> (F1 hides)", RichLabel());
+
+            if (conn == null)
+            {
+                GUILayout.Label("No ConnectionManager in scene.\nRun Paper Pushers → Setup → Build Dev Scene.");
+            }
+            else if (!conn.IsBusy && (lobby == null || !lobby.InLobby))
+            {
+                DrawLocalSection(conn);
+                GUILayout.Space(8);
+                DrawSteamSection(lobby);
+            }
+            else
+            {
+                DrawConnectedSection(conn, lobby);
+            }
+
+            if (PlayerController.LocalCursorCaptured)
+                GUILayout.Label("<i>Press Esc to use the mouse on this menu.</i>", RichLabel());
+
+            GUILayout.EndVertical();
+            if (Event.current.type == EventType.Repaint)
+            {
+                Rect last = GUILayoutUtility.GetLastRect();
+                _area = new Rect(10 + last.x, 10 + last.y, last.width, last.height);
+            }
+            GUILayout.EndArea();
+        }
+
+        private void DrawLocalSection(ConnectionManager conn)
+        {
+            GUILayout.Label("<b>Local / LAN</b> (Tugboat)", RichLabel());
+            if (GUILayout.Button("Host"))
+                conn.HostLocal();
+            GUILayout.BeginHorizontal();
+            localAddress = GUILayout.TextField(localAddress, GUILayout.Width(Width * 0.55f));
+            if (GUILayout.Button("Join"))
+                conn.JoinLocal(localAddress);
+            GUILayout.EndHorizontal();
+        }
+
+        private static void DrawSteamSection(SteamLobby lobby)
+        {
+            GUILayout.Label("<b>Steam</b> (friends over the internet)", RichLabel());
+            if (lobby == null || !lobby.IsAvailable)
+            {
+                GUILayout.Label("Steam not available. Start the Steam client,\ncheck steam_appid.txt, then restart the game.");
+                return;
+            }
+
+            GUILayout.Label($"Signed in as {SteamBootstrap.LocalPersonaName}");
+            GUI.enabled = !lobby.IsCreatingLobby;
+            if (GUILayout.Button(lobby.IsCreatingLobby ? "Creating lobby…" : "Host Steam Lobby"))
+                lobby.HostLobby();
+            GUI.enabled = true;
+            GUILayout.Label("To join: accept a friend's invite in Steam\n(or right-click them → Join Game).");
+        }
+
+        private static void DrawConnectedSection(ConnectionManager conn, SteamLobby lobby)
+        {
+            string role = conn.IsServerRunning ? "Hosting" : (conn.IsClientRunning ? "Connected" : "Connecting…");
+            GUILayout.Label($"{role} via {conn.Mode}");
+
+            if (conn.IsServerRunning)
+                GUILayout.Label($"Players: {conn.NetworkManager.ServerManager.Clients.Count}");
+
+            bool steamLobby = lobby != null && lobby.InLobby;
+            if (steamLobby)
+            {
+                GUILayout.Label($"Steam lobby members: {lobby.MemberCount}");
+                if (lobby.IsLobbyOwner && GUILayout.Button("Invite Friends"))
+                    lobby.InviteFriends();
+                if (Application.isEditor && lobby.IsLobbyOwner)
+                    GUILayout.Label("<i>The Steam overlay doesn't work in the editor —\nfriends can right-click you → Join Game.</i>", RichLabel());
+            }
+
+            if (GUILayout.Button("Leave"))
+            {
+                if (steamLobby)
+                    lobby.Leave();
+                else
+                    conn.Disconnect();
+            }
+        }
+
+        private static float UiScale() => Mathf.Clamp(Screen.height / 720f, 1f, 3f);
+
+        private static GUIStyle _rich;
+        private static GUIStyle RichLabel()
+        {
+            if (_rich == null)
+                _rich = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true };
+            return _rich;
+        }
+    }
+}

@@ -6,4 +6,11 @@ A goofy online office party game for up to 10 friends on Steam. Draw your paper 
 - 🏗️ [Technical Architecture](docs/ARCHITECTURE.md)
 - 🛠️ [Setup Guide](docs/SETUP.md) — Unity project, networking, Steam
 
-**Status:** Pre-production / concept
+**Status:** Pre-production. Milestones 1–3 (walk around, local multiplayer, Steam lobbies) implemented — see the setup guide.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `docs/` | Design doc, architecture, setup guide |
+| `PaperPushers/` | Unity 6 project (open this folder in Unity Hub) |

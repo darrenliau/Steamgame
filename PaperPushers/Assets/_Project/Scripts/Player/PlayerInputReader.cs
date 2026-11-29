@@ -1,0 +1,123 @@
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+using InputKey = UnityEngine.InputSystem.Key;
+#endif
+
+namespace PaperPushers.Player
+{
+    /// <summary>
+    /// Reads raw keyboard/mouse input for the local player.
+    /// Works with the new Input System package or the legacy Input Manager,
+    /// whichever the project has enabled (Project Settings → Player → Active Input Handling).
+    /// </summary>
+    public static class PlayerInputReader
+    {
+#if !ENABLE_INPUT_SYSTEM
+        // Legacy "Mouse X/Y" axes are pixel delta × 0.1 by default; scale back to pixels
+        // so the same sensitivity value feels the same with either backend.
+        private const float LegacyMouseScale = 10f;
+#endif
+
+        /// <summary>WASD as a vector (x = strafe, y = forward), length ≤ 1.</summary>
+        public static Vector2 Move
+        {
+            get
+            {
+                Vector2 v = Vector2.zero;
+                if (IsHeld(KeyCode.W)) v.y += 1f;
+                if (IsHeld(KeyCode.S)) v.y -= 1f;
+                if (IsHeld(KeyCode.D)) v.x += 1f;
+                if (IsHeld(KeyCode.A)) v.x -= 1f;
+                return Vector2.ClampMagnitude(v, 1f);
+            }
+        }
+
+        /// <summary>Mouse movement this frame, in pixels.</summary>
+        public static Vector2 LookDelta
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                return Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
+#else
+                return new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * LegacyMouseScale;
+#endif
+            }
+        }
+
+        /// <summary>Mouse position in screen pixels (origin bottom-left, like Input.mousePosition).</summary>
+        public static Vector2 MousePosition
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                return Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+#else
+                return Input.mousePosition;
+#endif
+            }
+        }
+
+        public static bool Sprint => IsHeld(KeyCode.LeftShift);
+        public static bool JumpPressed => WasPressed(KeyCode.Space);
+        public static bool ToggleViewPressed => WasPressed(KeyCode.V);
+        public static bool EscapePressed => WasPressed(KeyCode.Escape);
+        public static bool ToggleMenuPressed => WasPressed(KeyCode.F1);
+
+        public static bool PrimaryClickPressed
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                return Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+#else
+                return Input.GetMouseButtonDown(0);
+#endif
+            }
+        }
+
+        private static bool IsHeld(KeyCode key)
+        {
+#if ENABLE_INPUT_SYSTEM
+            Keyboard kb = Keyboard.current;
+            InputKey k = ToKey(key);
+            return kb != null && k != InputKey.None && kb[k].isPressed;
+#else
+            return Input.GetKey(key);
+#endif
+        }
+
+        private static bool WasPressed(KeyCode key)
+        {
+#if ENABLE_INPUT_SYSTEM
+            Keyboard kb = Keyboard.current;
+            InputKey k = ToKey(key);
+            return kb != null && k != InputKey.None && kb[k].wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(key);
+#endif
+        }
+
+#if ENABLE_INPUT_SYSTEM
+        private static InputKey ToKey(KeyCode code)
+        {
+            switch (code)
+            {
+                case KeyCode.W: return InputKey.W;
+                case KeyCode.A: return InputKey.A;
+                case KeyCode.S: return InputKey.S;
+                case KeyCode.D: return InputKey.D;
+                case KeyCode.V: return InputKey.V;
+                case KeyCode.Space: return InputKey.Space;
+                case KeyCode.LeftShift: return InputKey.LeftShift;
+                case KeyCode.Escape: return InputKey.Escape;
+                case KeyCode.F1: return InputKey.F1;
+                default:
+                    Debug.LogError($"[PlayerInputReader] No Input System mapping for {code}");
+                    return InputKey.None;
+            }
+        }
+#endif
+    }
+}
