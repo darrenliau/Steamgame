@@ -3,7 +3,8 @@
 > Companion to the [Game Design Document](GDD.md). Living document.
 >
 > **Assumptions (change here if decided otherwise):**
-> - Engine: **Unity 6 (LTS), C#** — see GDD §13. A Godot mapping is in [Appendix A](#appendix-a--godot-4-mapping).
+> - Engine: **Unity 6 (LTS), C#** — ✅ decided. (A Godot mapping is kept in [Appendix A](#appendix-a--godot-4-mapping) for reference.)
+> - Getting started: [SETUP.md](SETUP.md) walks through build steps 1–3.
 > - First mode built: **Slack Off** (team versus). The architecture supports Work Week (co-op) without structural changes.
 
 ---

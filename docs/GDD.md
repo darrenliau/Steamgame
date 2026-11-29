@@ -259,9 +259,7 @@ Each office adds a twist mechanic.
 > Full technical detail lives in [ARCHITECTURE.md](ARCHITECTURE.md). This section is the summary.
 
 ### Engine
-**Recommended: Unity (C#).** Most mature ecosystem for indie online co-op with proximity chat; abundant tutorials and Steam integration libraries.
-**Alternative: Godot 4** if a free/open-source engine and a lighter editor are preferred, accepting fewer multiplayer examples at 10-player scale.
-*Decision pending — see Open Questions.*
+**Decided: Unity 6 LTS (C#).** Most mature ecosystem for indie online co-op with proximity chat; abundant tutorials and Steam integration libraries. Setup steps: [SETUP.md](SETUP.md).
 
 ### Networking
 - **Topology:** Host-authoritative peer hosting (one player hosts). No dedicated servers → no server costs.
@@ -320,7 +318,7 @@ The goal of the MVP is to answer one question: **is this fun with friends?**
 
 ## 17. Open Questions
 
-- [ ] **Engine:** Unity vs Godot — depends on prior programming experience.
+- [x] **Engine:** Unity 6 LTS (decided).
 - [ ] **Character style:** confirm paper cutout direction (vs. blocky/jelly alternatives).
 - [ ] **Final title:** "Paper Pushers" is a placeholder.
 - [ ] **Which mode is the MVP?** Slack Off may be faster to prototype (no department dependency chains) and is easier to pitch in a trailer; Work Week is the deeper co-op experience.
