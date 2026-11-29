@@ -169,6 +169,18 @@ namespace PaperPushers.EditorTools
             CreateMaterial("Boss", new Color(0.55f, 0.15f, 0.15f), shader);
             CreateMaterial("Player_Body", Color.white, shader);   // tinted per player at runtime
             CreateMaterial("Player_Nose", new Color(0.15f, 0.15f, 0.15f), shader);
+
+            // Depth-tested, front-face-only text for signs and name tags (see WorldText.shader).
+            Shader textShader = Shader.Find("PaperPushers/World Text");
+            if (textShader == null || _font == null)
+            {
+                Debug.LogError("[Setup] 'PaperPushers/World Text' shader or the built-in font is missing — signs will use Unity's default text material.");
+                return;
+            }
+            CreateMaterial("WorldText", Color.white, textShader);
+            Materials["WorldText"].mainTexture = _font.material.mainTexture;
+            EditorUtility.SetDirty(Materials["WorldText"]);
+            _fontMaterial = Materials["WorldText"];
         }
 
         /// <summary>The default lit shader of whatever render pipeline is active (Standard or URP Lit).</summary>
@@ -458,10 +470,16 @@ namespace PaperPushers.EditorTools
 
         private static void Sign(Transform parent, string text, Vector3 position)
         {
-            // Two-sided: one label facing each way through the doorway.
-            CreateText($"Sign_{text}", parent, position + new Vector3(0f, 0f, -0.2f), text, 0.06f, new Color(0.15f, 0.15f, 0.2f));
-            TextMesh back = CreateText($"Sign_{text}_Back", parent, position + new Vector3(0f, 0f, 0.2f), text, 0.06f, new Color(0.15f, 0.15f, 0.2f));
+            // Two-sided: one label facing each way through the doorway, with a board between them.
+            // TextMesh's shader draws both faces, so without the board each label shows through mirrored.
+            TextMesh front = CreateText($"Sign_{text}", parent, position + new Vector3(0f, 0f, -0.1f), text, 0.06f, new Color(0.15f, 0.15f, 0.2f));
+            TextMesh back = CreateText($"Sign_{text}_Back", parent, position + new Vector3(0f, 0f, 0.1f), text, 0.06f, new Color(0.15f, 0.15f, 0.2f));
             back.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+
+            float width = front.GetComponent<MeshRenderer>().bounds.size.x;
+            if (width < 0.1f)
+                width = text.Length * 0.3f; // fallback if the text mesh hasn't been generated yet
+            Box($"SignBoard_{text}", parent, position, new Vector3(width + 0.4f, 0.6f, 0.1f), "Wall", keepCollider: false);
         }
 
         private static TextMesh CreateText(string name, Transform parent, Vector3 localPosition, string text, float characterSize, Color colour)

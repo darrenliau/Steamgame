@@ -34,7 +34,11 @@ namespace PaperPushers.Player
         [SerializeField] private Renderer[] bodyRenderers = new Renderer[0];
 
         /// <summary>True when the cursor is captured and the player is steering with the mouse.</summary>
-        public static bool LocalCursorCaptured => Cursor.lockState == CursorLockMode.Locked;
+        /// <remarks>
+        /// Tracked by us rather than read back from <see cref="Cursor.lockState"/>: the OS can't lock a cursor
+        /// without a window (batch-mode tests), and Unity restores the lock itself when the window regains focus.
+        /// </remarks>
+        public static bool LocalCursorCaptured { get; private set; }
 
         private CharacterController _controller;
         private GameObject _sceneCamera;
@@ -148,6 +152,7 @@ namespace PaperPushers.Player
 
         private static void SetCursorCaptured(bool captured)
         {
+            LocalCursorCaptured = captured;
             Cursor.lockState = captured ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !captured;
         }

@@ -5,6 +5,8 @@
         "PaperPushers.Runtime",
         "FishNet.Runtime",
         "GameKit.Dependencies",
+        "Unity.InputSystem",
+        "Unity.InputSystem.TestFramework",
         "UnityEngine.TestRunner"
     ],
     "includePlatforms": [],
