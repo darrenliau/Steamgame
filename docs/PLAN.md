@@ -324,8 +324,19 @@ Players and the Boss are stylised low-poly humans (GDD §9 updated) with animati
 - **Do:** basic SFX (footsteps, snore, microwave ding, copier, Boss whistle), simple particle effects (stink cloud, confetti on results), camera shake on being caught. Name-tag readability: white tags vanish against light walls/sign boards (seen in Checkpoint 2 screenshots) — add a dark backing plate or outline.
 - **Done when:** every task and catch has audible/visual feedback.
 
+### P7.3b First-person body — see your own hands and legs *(human request, 2026-11-29)*
+Today first person shows only the crosshair (the owner's body renders shadows-only). Reference: Counter-Strike's **viewmodel** arms, plus "full-body awareness" so you see your legs when you look down.
+- **Depends:** Characters (done), P2.1 (carry pose), P1.1 (press). Can be pulled earlier if wanted — nothing else depends on it.
+- **Do:**
+  - **Full-body awareness (legs, body):** render the owner's real body in first person instead of shadows-only; hide only the head/hair/eyebrows for the owner (head bone scaled to ~0 on the owner's client + head-only renderers off), and move the camera pivot to the eyes (follow the head bone, with smoothing) so looking down shows your own legs walking/jumping/sitting and your torso. Others still see the full character.
+  - **Viewmodel arms (hands, CS-style):** an arms-only copy of the body (same skin/shirt colours, arms mask) on a `FirstPersonArms` layer, drawn by an **overlay camera** (own FOV ~60, clears depth) so hands never clip into walls or desks. Driven by the same `CharacterAnimator` state: idle sway + walk/sprint bob, the carry pose holding the actual item, the press/"use" gesture, nap/working poses lowering the arms, celebrate. Hidden for remote players.
+  - Held items: render the carried item on the viewmodel layer for its carrier (so it doesn't clip), world layer for everyone else.
+  - Settings: field of view, "show viewmodel" toggle, bob intensity (reduce motion).
+- **Done when:** in first person you see both hands (they move with walk/sprint, hold carried items, do the press gesture) and your legs/feet when you look down; no clipping through walls at point-blank; remote players see no change; third person unaffected.
+- **Tests:** play-mode with simulated input — first-person screenshots of idle / walking / sprinting / carrying the fish / pressing the Test Button / looking down at your legs; assert the owner's head renderers are hidden locally but visible on other clients (3-instance harness), and viewmodel renderers exist only on the owner.
+
 ### P7.4 👤 Playtests
-- **Depends:** P7.1–P7.3
+- **Depends:** P7.1–P7.3, P7.3b
 - **Do:** run a **4-player** and a **10-player** Steam playtest; collect notes (fun, balance, bugs, network issues). Use FishNet's latency simulator (150 ms + 2 % loss) beforehand.
 - **Done when:** playtest notes saved to `docs/playtests/YYYY-MM-DD.md`; top issues turned into tasks here.
 
@@ -382,3 +393,4 @@ Record choices made during implementation (date — decision — why).
 - 2026-11-29 — Phase 1: tasks are offered from `TaskSystem.availableTasks` until game modes hand them out (P3.4); `TaskDefinition` has no task-level `playersRequired` (it's per step). Station progress is synced via SyncVars on `TaskStation`; completion toast is a TargetRpc → static event → HUD.
 - 2026-11-29 — `DevSceneBuilder` calls FishNet's internal `NetworkObject.CreateSceneId` by reflection after saving: batch-built scenes otherwise keep scene ids at 0 and scene objects never sync.
 - 2026-11-29 — **Characters:** Quaternius *Universal Base Characters* (Superhero male/female bodies, 8 hair/eyebrow meshes) + *Universal Animation Library* (45 clips), CC0, free "Standard" tiers, vendored in `Assets/ThirdParty/Quaternius` (~43 MB, see `VENDORED.txt`). Outfits are vertex-colour regions from bone weights + the `PaperPushers/Character` shader (shirt = player colour, dark trousers, shoes, tie). One `Human.controller` for everyone (Boss = override with the formal walk). Free tier has no "Regular" bodies and bare feet — revisit in the art pass (P9) or with the paid Source tier.
+- 2026-11-29 — **First-person body (human request):** add CS-style viewmodel hands + full-body awareness (legs when looking down) as P7.3b, before the playtests.
