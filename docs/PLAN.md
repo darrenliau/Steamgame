@@ -98,6 +98,7 @@ The code for milestones 1–3 was written without a Unity compiler. It was then 
 - **Depends:** P0.2
 - **Do:** SETUP.md Checkpoint 2 (Multiplayer Play Mode) yourself. Prepare a Windows build for Checkpoint 3 and ask the human to run the two-PC Steam test.
 - **Done when:** Checkpoints 2 and 3 pass. Record any fixes in SETUP.md troubleshooting.
+- **Status (2026-11-29):** Windows build ready in `PaperPushers/Builds/Windows/` (git-ignored; `steam_appid.txt` and `steam_api64.dll` included). Build command: `"<UnityEditor>" -batchmode -nographics -projectPath PaperPushers -buildTarget Win64 -buildWindows64Player Builds/Windows/PaperPushers.exe -quit -logFile -` (the path is relative to `PaperPushers/`). 👤 Waiting on a human for Checkpoint 2: two copies of the build on one PC (Host / Join `localhost`) or Multiplayer Play Mode. Checkpoint 3 needs two PCs with two Steam accounts that are friends.
 
 ---
 
