@@ -112,5 +112,51 @@ namespace PaperPushers.Tests
             IdleFor(t, 2.5f);
             Assert.That(t.StepElapsed, Is.EqualTo(3f).Within(0.01f));
         }
+
+        // ---- P2.3 automatic steps (e.g. microwaving)
+
+        private static TaskInstance MicrowaveFish() =>
+            Task(new TaskStep(StationType.Microwave, 2f), new TaskStep(StationType.Microwave, 4f, automatic: true));
+
+        [Test]
+        public void AutomaticStepRunsWithoutPlayers()
+        {
+            TaskInstance t = MicrowaveFish();
+            Assert.That(WorkFor(t, Alice, 2f), Is.EqualTo(WorkResult.StepCompleted));
+            Assert.That(t.IsAutomaticStep, Is.True);
+            WorkResult last = WorkResult.None;
+            for (float s = 0f; s < 4f - 0.0001f; s += 0.125f)
+                last = t.TickAutomatic(0.125f);
+            Assert.That(last, Is.EqualTo(WorkResult.TaskCompleted));
+            Assert.That(t.Contributors, Is.EqualTo(Alice), "only the hands-on step's players get credit");
+        }
+
+        [Test]
+        public void AutomaticStepDoesNotDecay()
+        {
+            TaskInstance t = MicrowaveFish();
+            WorkFor(t, Alice, 2f);
+            t.TickAutomatic(1f);
+            IdleFor(t, 10f);
+            Assert.That(t.StepElapsed, Is.EqualTo(1f).Within(0.001f));
+        }
+
+        [Test]
+        public void HoldingDuringAutomaticStepDoesNotSpeedItUpOrAddCredit()
+        {
+            TaskInstance t = MicrowaveFish();
+            WorkFor(t, Alice, 2f);
+            WorkFor(t, Bob, 1f);
+            Assert.That(t.StepElapsed, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(t.Contributors, Is.EqualTo(Alice));
+        }
+
+        [Test]
+        public void TickAutomaticIgnoresHandsOnSteps()
+        {
+            TaskInstance t = MicrowaveFish();
+            Assert.That(t.TickAutomatic(5f), Is.EqualTo(WorkResult.None));
+            Assert.That(t.StepElapsed, Is.EqualTo(0f));
+        }
     }
 }

@@ -41,6 +41,7 @@ namespace PaperPushers.Player
         public static bool LocalCursorCaptured { get; private set; }
 
         private CharacterController _controller;
+        private Interaction.CarrySystem _carry;
         private GameObject _sceneCamera;
         private float _verticalVelocity;
         private float _pitch;
@@ -49,6 +50,7 @@ namespace PaperPushers.Player
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
+            _carry = GetComponent<Interaction.CarrySystem>();
             // Every copy of the player starts with its camera off; only the owner enables theirs.
             if (playerCamera != null)
                 playerCamera.gameObject.SetActive(false);
@@ -157,7 +159,9 @@ namespace PaperPushers.Player
         {
             // Movement keys still work with a free cursor so you can walk while a menu is open.
             Vector2 input = PlayerInputReader.Move;
-            float speed = PlayerInputReader.Sprint ? sprintSpeed : walkSpeed;
+            Interaction.CarrySystem carry = _carry;
+            bool sprint = PlayerInputReader.Sprint && (carry == null || carry.CanSprint);
+            float speed = (sprint ? sprintSpeed : walkSpeed) * (carry != null ? carry.SpeedMultiplier : 1f);
             Vector3 move = (transform.right * input.x + transform.forward * input.y) * speed;
 
             if (_controller.isGrounded)

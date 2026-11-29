@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1a383b1ebcbd8c40b6fddf0bb1c98c9, type: 3}
+  m_Name: MicrowaveFish
+  m_EditorClassIdentifier: PaperPushers.Runtime::PaperPushers.Tasks.TaskDefinition
+  id: microwave_fish
+  displayName: Microwave Fish
+  points: 15
+  isForbidden: 1
+  steps:
+  - station: 4
+    requiredItem: {fileID: 11400000, guid: 55148c834f6ff894db3738b434d86517, type: 2}
+    holdDuration: 2.5
+    playersRequired: 1
+    consumeItem: 1
+    automatic: 0
+  - station: 4
+    requiredItem: {fileID: 0}
+    holdDuration: 10
+    playersRequired: 1
+    consumeItem: 1
+    automatic: 1
+  noise:
+    type: 1
+    loudness: 0.35
+    interval: 2
+  workPose: 2
+  completionEffect: {fileID: 6104095524760334729, guid: 4fa6189692adf4e48aa1a87ab5e9ba6b, type: 3}

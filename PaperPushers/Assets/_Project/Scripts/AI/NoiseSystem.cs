@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace PaperPushers.AI
 {
-    public enum NoiseType { Snore, Ding, Flash, Chatter, Crash }
+    public enum NoiseType { Snore, Ding, Flash, Chatter, Crash, Smell }
 
     public readonly struct NoiseEvent
     {

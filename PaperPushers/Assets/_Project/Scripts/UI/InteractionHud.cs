@@ -45,12 +45,19 @@ namespace PaperPushers.UI
 
             Interactor local = Interactor.Local;
             IInteractable focus = local != null ? local.Focus : null;
-            bool show = focus != null && focus.CanInteract(local);
+            // Show the prompt even when it can't be used yet (greyed, e.g. "Microwave Fish (needs Fish)").
+            bool show = focus != null;
+            bool usable = show && focus.CanInteract(local);
             SetVisible(promptText, show);
             if (show)
-                promptText.text = (focus.Kind == InteractionKind.Hold ? "Hold [E]  " : "[E]  ") + focus.GetPrompt(local);
+            {
+                promptText.text = usable
+                    ? (focus.Kind == InteractionKind.Hold ? "Hold [E]  " : "[E]  ") + focus.GetPrompt(local)
+                    : focus.GetPrompt(local);
+                promptText.color = usable ? Color.white : new Color(0.75f, 0.75f, 0.75f, 0.85f);
+            }
 
-            bool ring = show && local.IsHolding;
+            bool ring = usable && local.IsHolding;
             SetVisible(progressRing, ring);
             if (ring)
                 progressRing.fillAmount = local.HoldProgress;

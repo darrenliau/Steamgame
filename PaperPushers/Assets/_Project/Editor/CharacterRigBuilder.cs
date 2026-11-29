@@ -102,8 +102,45 @@ namespace PaperPushers.EditorTools
             PoseState(sm, loco, "Sitting", "Sitting_Idle_Loop", PoseType.Sitting, 9);
             PoseState(sm, loco, "Talking", "Idle_Talking_Loop", PoseType.Talking, 10);
 
+            AddCarryLayer(c);
+
             EditorUtility.SetDirty(c);
             return c;
+        }
+
+        /// <summary>
+        /// Layer 1 "Carry": arms only (avatar mask), holding the arms-forward pose from the driving clip, so
+        /// carriers visibly hold the item while their legs keep walking. CharacterAnimator sets its weight.
+        /// </summary>
+        private static void AddCarryLayer(AnimatorController c)
+        {
+            const string maskPath = AnimationDir + "/ArmsOnly.mask";
+            if (AssetDatabase.LoadAssetAtPath<Object>(maskPath) != null)
+                AssetDatabase.DeleteAsset(maskPath);
+            var mask = new AvatarMask();
+            for (int i = 0; i < (int)AvatarMaskBodyPart.LastBodyPart; i++)
+                mask.SetHumanoidBodyPartActive((AvatarMaskBodyPart)i, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftArm, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFingers, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+            AssetDatabase.CreateAsset(mask, maskPath);
+
+            var sm = new AnimatorStateMachine { name = "Carry", hideFlags = HideFlags.HideInHierarchy };
+            AssetDatabase.AddObjectToAsset(sm, c);
+            AnimatorState hold = sm.AddState("Carry", new Vector3(300f, 0f, 0f));
+            hold.motion = Clip("Driving_Loop");
+            hold.writeDefaultValues = true;
+            sm.defaultState = hold;
+
+            c.AddLayer(new AnimatorControllerLayer
+            {
+                name = "Carry",
+                stateMachine = sm,
+                avatarMask = mask,
+                blendingMode = AnimatorLayerBlendingMode.Override,
+                defaultWeight = 0f,
+            });
         }
 
         public static AnimatorOverrideController BuildBossOverride(AnimatorController controller)

@@ -77,5 +77,28 @@ namespace PaperPushers.Tests
             Assert.That(nap.Noise.type, Is.EqualTo(NoiseType.Snore));
             Assert.That(nap.WorkPose, Is.EqualTo(PoseType.Sleeping));
         }
+
+        [Test]
+        public void AutomaticFirstStepFails()
+        {
+            var errors = new List<string>();
+            Assert.That(Make(new TaskStep(StationType.Microwave, 5f, automatic: true)).Validate(errors), Is.False);
+            Assert.That(errors, Has.Some.Contains("first step can't be automatic"));
+        }
+
+        [Test]
+        public void MicrowaveFishMatchesTheDesign()
+        {
+            var task = AssetDatabase.LoadAssetAtPath<TaskDefinition>("Assets/_Project/Data/Tasks/MicrowaveFish.asset");
+            Assert.That(task, Is.Not.Null);
+            Assert.That(task.Steps.Count, Is.EqualTo(2));
+            Assert.That(task.Steps[0].Station, Is.EqualTo(StationType.Microwave));
+            Assert.That(task.Steps[0].RequiredItem, Is.Not.Null);
+            Assert.That(task.Steps[0].RequiredItem.DisplayName, Is.EqualTo("Fish"));
+            Assert.That(task.Steps[0].ConsumeItem, Is.True, "the fish goes into the microwave");
+            Assert.That(task.Steps[1].Automatic, Is.True);
+            Assert.That(task.Steps[1].HoldDuration, Is.EqualTo(10f), "microwaves for 10 s");
+            Assert.That(task.CompletionEffect, Is.Not.Null, "leaves a stink zone");
+        }
     }
 }

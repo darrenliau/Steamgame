@@ -20,6 +20,7 @@ namespace PaperPushers.Player
         bool ToggleViewPressed { get; }
         bool InteractHeld { get; }
         bool InteractPressed { get; }
+        bool DropPressed { get; }
     }
 
     /// <summary>
@@ -87,7 +88,7 @@ namespace PaperPushers.Player
         public static bool ToggleViewPressed => Override != null ? Override.ToggleViewPressed : WasPressed(KeyCode.V);
         public static bool InteractHeld => Override != null ? Override.InteractHeld : IsHeld(KeyCode.E);
         public static bool InteractPressed => Override != null ? Override.InteractPressed : WasPressed(KeyCode.E);
-        public static bool DropPressed => WasPressed(KeyCode.Q);
+        public static bool DropPressed => Override != null ? Override.DropPressed : WasPressed(KeyCode.Q);
         public static bool EscapePressed => WasPressed(KeyCode.Escape);
         public static bool ToggleMenuPressed => WasPressed(KeyCode.F1);
 

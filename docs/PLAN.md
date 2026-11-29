@@ -166,7 +166,7 @@ Players and the Boss are stylised low-poly humans (GDD §9 updated) with animati
 
 ## Phase 2 — Carrying Items *(ARCHITECTURE step 5)* — *parallel with Phase 3*
 
-### P2.1 Networked items & carry system
+### P2.1 ✅ Networked items & carry system
 - **Depends:** P1.1
 - **Do:**
   - `Interaction/NetworkItem` (`NetworkBehaviour` + `ItemDefinition` ref): host-owned; states Free / Held(by) .
@@ -174,15 +174,21 @@ Players and the Boss are stylised low-poly humans (GDD §9 updated) with animati
   - Heavy items (`playersRequired = 2`): carryable only when two players hold it; it moves at the slower player's speed (simplest version: attach to the midpoint of both).
 - **Done when:** item pickup/drop is consistent across 3 clients; two players can't grab the same item; heavy item needs two.
 
-### P2.2 Item spawners & first items
+### P2.2 ✅ Item spawners & first items
 - **Depends:** P2.1
 - **Do:** `ItemSpawner` (e.g. fridge dispenses fish/cake, reception receives pizza). Items: **Fish** (smelly, contraband), **Cake** (contraband), **Red Stapler** (one per team, contraband), **Pizza Box** (heavy, contraband). Greybox meshes + generator updates.
 - **Done when:** each item spawns, can be carried, and shows its flags in a debug label.
 
-### P2.3 Tasks that need items
+### P2.3 ✅ Tasks that need items
 - **Depends:** P2.2, P1.3
 - **Do:** support `TaskStep.requiredItem` (consume or keep). Implement **Microwave Fish** (fish → microwave → wait 10 s → "stink zone" for 30 s).
 - **Done when:** Microwave Fish completes end-to-end over the network.
+
+**Phase 2 status (2026-11-29):** all three tasks done and verified.
+- Code: `Interaction/NetworkItem` (host-owned; host-only physics; every client places it at the carrier's `HandSocket` while held, else lerps to the synced rest pose — no network parenting), `Interaction/CarrySystem` (E picks up via the Interactor, Q drops; one item; heavy → 0.6× speed, no sprint), `Interaction/CarryRules` (pure), `Interaction/ItemSpawner` (OnUse / Timed / AtStart), `AI/StinkZone`. `TaskStep` gained `ConsumeItem` + `Automatic`; `TaskDefinition.CompletionEffect`; stations show "(needs Fish)" / "(in progress…)"; the HUD greys out prompts you can't act on. Upper-body **Carry** animation layer (arms-only mask, arms-forward pose).
+- Content (generated; data only if missing): `Data/Items/{Fish,Cake,RedStapler,PizzaBox}`, `Data/Tasks/MicrowaveFish` (2.5 s hold with a Fish → 10 s automatic → +15 + stink zone 30 s), `Prefabs/Items/*`, `Prefabs/Effects/StinkZone`; fridge (fish), cake stand, pizza delivery to reception every 25 s, red stapler on a desk.
+- Deviation: GDD has the fridge dispense fish *and* cake — the cake comes from a cake stand on the break table instead (one item per spawner keeps prompts simple).
+- Tests: edit 58/58 (`CarryRulesTests`, automatic-step + validation tests), play-mode `Phase2CarryTests` (fridge → carry pose → Q drop with physics → host rejects a 2nd grabber → pizza needs two and drops when carriers separate → Microwave Fish → toast + stink + smell; video `Captures/Phase2`), `run-checkpoint2.ps1` now **3 instances** (host, client, observer), 29/29 incl. everyone seeing the fish carried, microwave progress, the pizza needing two, carried 5 m, and resting at the same spot (0.00 m apart) for all three.
 
 ---
 

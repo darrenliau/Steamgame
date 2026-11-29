@@ -3,6 +3,7 @@
     "rootNamespace": "PaperPushers.Tests",
     "references": [
         "PaperPushers.Runtime",
+        "FishNet.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

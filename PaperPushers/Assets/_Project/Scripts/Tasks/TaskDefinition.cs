@@ -30,20 +30,29 @@ namespace PaperPushers.Tasks
         [SerializeField] private float holdDuration = 5f;
         [Min(1)]
         [SerializeField] private int playersRequired = 1;
+        [Tooltip("Use up the required item when this step completes (e.g. the fish goes into the microwave).")]
+        [SerializeField] private bool consumeItem = true;
+        [Tooltip("Runs by itself once reached (e.g. 'microwaving' for 10 s) — no players needed.")]
+        [SerializeField] private bool automatic;
 
         public StationType Station => station;
         public ItemDefinition RequiredItem => requiredItem;
         public float HoldDuration => holdDuration;
         public int PlayersRequired => playersRequired;
+        public bool ConsumeItem => consumeItem;
+        public bool Automatic => automatic;
 
         public TaskStep() { }
 
-        public TaskStep(StationType station, float holdDuration, int playersRequired = 1, ItemDefinition requiredItem = null)
+        public TaskStep(StationType station, float holdDuration, int playersRequired = 1, ItemDefinition requiredItem = null,
+            bool consumeItem = true, bool automatic = false)
         {
             this.station = station;
             this.holdDuration = holdDuration;
             this.playersRequired = playersRequired;
             this.requiredItem = requiredItem;
+            this.consumeItem = consumeItem;
+            this.automatic = automatic;
         }
     }
 
@@ -82,6 +91,10 @@ namespace PaperPushers.Tasks
         [SerializeField] private NoiseProfile noise;
         [Tooltip("Pose everyone sees while a player works on this task.")]
         [SerializeField] private PoseType workPose = PoseType.Normal;
+        [Tooltip("Optional networked prefab spawned at the station when the task completes (e.g. a stink cloud).")]
+        [SerializeField] private FishNet.Object.NetworkObject completionEffect;
+
+        public FishNet.Object.NetworkObject CompletionEffect => completionEffect;
 
         public string Id => id;
         public string DisplayName => displayName;
@@ -122,6 +135,10 @@ namespace PaperPushers.Tasks
                         errors.Add($"{who}: step {i + 1} hold duration must be > 0");
                     if (s.PlayersRequired < 1)
                         errors.Add($"{who}: step {i + 1} needs at least 1 player");
+                    if (s.Automatic && i == 0)
+                        errors.Add($"{who}: the first step can't be automatic (someone has to start the task)");
+                    if (s.Automatic && s.RequiredItem != null)
+                        errors.Add($"{who}: step {i + 1} is automatic, so it can't require an item");
                 }
             }
             if (!noise.IsSilent && noise.interval <= 0f)
@@ -143,6 +160,13 @@ namespace PaperPushers.Tasks
             def.workPose = workPose;
             def.steps = steps;
             return def;
+        }
+
+        /// <summary>Editor/tests: set the completion effect on a code-built definition.</summary>
+        public TaskDefinition WithCompletionEffect(FishNet.Object.NetworkObject effect)
+        {
+            completionEffect = effect;
+            return this;
         }
 
 #if UNITY_EDITOR

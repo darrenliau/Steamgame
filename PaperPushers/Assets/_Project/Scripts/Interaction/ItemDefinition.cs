@@ -27,5 +27,16 @@ namespace PaperPushers.Interaction
         public string DisplayName => displayName;
         public ItemFlags Flags => flags;
         public bool Has(ItemFlags flag) => (flags & flag) == flag;
+
+        /// <summary>Build a definition in code (generators, tests).</summary>
+        public static ItemDefinition Create(string id, string displayName, ItemFlags flags)
+        {
+            ItemDefinition def = CreateInstance<ItemDefinition>();
+            def.name = displayName;
+            def.id = id;
+            def.displayName = displayName;
+            def.flags = flags;
+            return def;
+        }
     }
 }

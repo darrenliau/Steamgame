@@ -6,8 +6,8 @@
 .DESCRIPTION
   1. (Optional) builds the Windows player.
   2. Starts a host bot, then a client bot 3 s later. The client presses the Test Button, naps in the closet, then leaves at 22 s.
-  3. Checks: both connect · both see 2 players · each owns exactly 1 player · exactly 1 camera each · client uses the Test Button · both see the client's Power Nap progress · host sees it lying down · nap completes once · client gets the toast ·
-     each sees the other move · name tags synced · host sees the client leave.
+  3. Checks: both connect , both see 2 players , each owns exactly 1 player , exactly 1 camera each , client uses the Test Button , both see the client's Power Nap progress , host sees it lying down , nap completes once , client gets the toast ,
+     each sees the other move , name tags synced , host sees the client leave.
   4. Encodes host.mp4, client.mp4 and a side-by-side video (Unity editor must be closed).
 
   Output: TestResults/Captures/Checkpoint2/  (logs, shots/, *.mp4)
@@ -53,29 +53,58 @@ if (-not (Test-Path $exe)) { throw "No build at $exe - run without -SkipBuild." 
 $window = @('-screen-fullscreen', '0', '-screen-width', '960', '-screen-height', '540')
 $hostLog = Join-Path $out 'host.log'
 $clientLog = Join-Path $out 'client.log'
+$observerLog = Join-Path $out 'observer.log'
 
-# Client timeline (its own clock; it starts ~3 s after the host): circle → press the Test Button at 6 s →
-# Power Nap in the closet from 8 s for 10 s → walk out... → Leave at 22 s.
+# Timelines (each bot's own clock; the client starts ~3 s after the host, the observer ~5 s after):
+#   host:     circle -> fridge fish at 6 s -> microwave (10 s microwaving -> stink) -> pizza side A at 23 s -> quit 42
+#   client:   circle -> Test Button 6 s -> Power Nap 8-18 s -> pizza side B at 20 s (= host 23) -> Leave 30 s -> quit 34
+#   observer: just stands there and reports what it sees (3rd client, for consistency) -> quit 33
 $hostArgs = @('-autohost', '-bot', 'circle-right', '-playername', (Q 'Host Bot'),
-              '-capture', (Q (Join-Path $out 'host')), '-quitAfter', '32', '-logFile', (Q $hostLog)) + $window
+              '-capture', (Q (Join-Path $out 'host')), '-fishAt', '6', '-pizzaAt', '23', '-pizzaSide', 'A',
+              '-quitAfter', '42', '-logFile', (Q $hostLog)) + $window
 $clientArgs = @('-autojoin', 'localhost', '-bot', 'circle-left', '-playername', (Q 'Client Bot'),
                 '-capture', (Q (Join-Path $out 'client')), '-buttonAt', '6', '-napAt', '8', '-napFor', '10',
-                '-leaveAfter', '22', '-quitAfter', '26', '-logFile', (Q $clientLog)) + $window
+                '-pizzaAt', '20', '-pizzaSide', 'B',
+                '-leaveAfter', '30', '-quitAfter', '34', '-logFile', (Q $clientLog)) + $window
+$observerArgs = @('-autojoin', 'localhost', '-playername', (Q 'Observer Bot'), '-quitAfter', '33',
+                  '-logFile', (Q $observerLog)) + $window
 
 Write-Host 'Starting host bot...'
 $hostProc = Start-Process -FilePath $exe -ArgumentList $hostArgs -PassThru
 Start-Sleep -Seconds 3
 Write-Host 'Starting client bot...'
 $clientProc = Start-Process -FilePath $exe -ArgumentList $clientArgs -PassThru
+Start-Sleep -Seconds 2
+Write-Host 'Starting observer bot...'
+$observerProc = Start-Process -FilePath $exe -ArgumentList $observerArgs -PassThru
 
-$deadline = (Get-Date).AddSeconds(60)
-foreach ($p in @($clientProc, $hostProc)) {
+$deadline = (Get-Date).AddSeconds(80)
+foreach ($p in @($clientProc, $observerProc, $hostProc)) {
     while (-not $p.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
     if (-not $p.HasExited) { Write-Warning "Process $($p.Id) didn't quit in time - killing it."; $p.Kill() }
 }
 Start-Sleep -Seconds 1
 
 # ---------------------------------------------------------------- 3. check the logs
+# items=[Pizza_Box#41:0,1:1@(0.10,1.20,-9.30);Fish#12:-:0@(...)] -> objects
+function Get-Items([string]$raw) {
+    if (-not $raw) { return }
+    $inner = $raw.Trim('[', ']')
+    if (-not $inner) { return }
+    foreach ($e in $inner.Split(';')) {
+        if ($e -match '^([^#]+)#(\d+):([^:]*):([01])@\(([-\d.]+),([-\d.]+),([-\d.]+)\)$') {
+            $holders = if ($Matches[3] -eq '-') { @() } else { @($Matches[3].Split(',')) }
+            [pscustomobject]@{ Name = $Matches[1]; Id = $Matches[2]; Holders = $holders; Lifted = $Matches[4] -eq '1'
+                Pos = [double[]]@([double]$Matches[5], [double]$Matches[6], [double]$Matches[7]) }
+        }
+    }
+}
+
+function Get-Distance([double[]]$a, [double[]]$b) {
+    $dx = $a[0] - $b[0]; $dy = $a[1] - $b[1]; $dz = $a[2] - $b[2]
+    [math]::Sqrt($dx * $dx + $dy * $dy + $dz * $dz)
+}
+
 function Get-Status([string]$log) {
     Get-Content $log | Where-Object { $_ -like '`[AutoPilot`] STATUS*' } | ForEach-Object {
         $h = @{}
@@ -106,7 +135,7 @@ function Get-Status([string]$log) {
         [pscustomobject]@{
             T = [double]$h['t']; Connected = $h['connected'] -eq 'True'; Players = [int]$h['players']
             Owned = [int]$h['owned']; Cameras = [int]$h['cameras']; ServerClients = [int]$h['serverClients']
-            Others = $others; Stations = $stations
+            Others = $others; Stations = $stations; Items = @(Get-Items $h['items'])
         }
     }
 }
@@ -115,9 +144,9 @@ function Test-Event([string]$log, [string]$name) {
     [bool](Select-String -Path $log -SimpleMatch "EVENT" | Where-Object { $_.Line -match "EVENT t=[\d.]+ $name" })
 }
 
-function Get-MaxPeerTravel($status) {
+function Get-MaxPeerTravel($status, [string]$peerName) {
     # Leading comma: emit each [x,y,z] as one item (otherwise PowerShell unrolls it into three numbers).
-    $pts = @($status | Where-Object { $_.Others.Count -ge 1 } | ForEach-Object { , $_.Others[0].Pos })
+    $pts = @($status | ForEach-Object { $_.Others } | Where-Object { $_.Name -eq $peerName } | ForEach-Object { , $_.Pos })
     if ($pts.Count -lt 2) { return 0 }
     $max = 0
     foreach ($p in $pts) {
@@ -133,9 +162,10 @@ function Check([string]$name, [bool]$ok, [string]$detail) {
     $results.Add([pscustomobject]@{ Check = $name; Result = $(if ($ok) { 'PASS' } else { 'FAIL' }); Detail = $detail })
 }
 
-foreach ($log in @($hostLog, $clientLog)) { if (-not (Test-Path $log)) { throw "Missing log $log - did the game start?" } }
+foreach ($log in @($hostLog, $clientLog, $observerLog)) { if (-not (Test-Path $log)) { throw "Missing log $log - did the game start?" } }
 $hs = @(Get-Status $hostLog)
 $cs = @(Get-Status $clientLog)
+$os = @(Get-Status $observerLog)
 $hostConnected = @($hs | Where-Object Connected)
 $clientConnected = @($cs | Where-Object Connected)
 
@@ -154,8 +184,8 @@ $badCamH = @($hostConnected | Where-Object { $_.Cameras -ne 1 }).Count
 $badCamC = @($clientConnected | Where-Object { $_.Cameras -ne 1 }).Count
 Check 'Exactly one active camera per window' (($badCamH + $badCamC) -eq 0) "status lines with cameras != 1: host $badCamH, client $badCamC"
 
-$hostSeesTravel = Get-MaxPeerTravel $hs
-$clientSeesTravel = Get-MaxPeerTravel $cs
+$hostSeesTravel = Get-MaxPeerTravel $hs 'Client_Bot'
+$clientSeesTravel = Get-MaxPeerTravel $cs 'Host_Bot'
 Check 'Host sees the client move' ($hostSeesTravel -gt 2) ('client travelled {0:F1} m in host view' -f $hostSeesTravel)
 Check 'Client sees the host move' ($clientSeesTravel -gt 2) ('host travelled {0:F1} m in client view' -f $clientSeesTravel)
 
@@ -189,12 +219,51 @@ $completed = @(Select-String -Path $hostLog -Pattern 'EVENT t=[\d.]+ task-comple
 Check 'P1.3 Nap completes once, credited to client' ($completed.Count -eq 1) "$($completed.Count) completion event(s) on host"
 Check 'P1.4 Client gets "+10 Slack Points"' (Test-Event $clientLog 'toast Power_Nap \+10') 'toast event in client log'
 
-$afterLeave = @($hs | Where-Object { $_.T -gt 29 })
-$leftOk = (Test-Event $hostLog 'peer-left') -and $afterLeave.Count -gt 0 -and
-          (@($afterLeave | Where-Object { $_.Players -ne 1 -or $_.ServerClients -ne 1 }).Count -eq 0)
-Check 'Client Leave removes its capsule on host' $leftOk "host status after t=29: players=$(($afterLeave | ForEach-Object Players) -join ',')"
+# ---- Phase 2: items over the network (host + client + observer = 3 views)
+function Items-Named($status, [string]$name) { @($status | ForEach-Object { $_.Items } | Where-Object { $_.Name -eq $name }) }
 
-$exceptions = @(Select-String -Path $hostLog, $clientLog -Pattern 'Exception' | Where-Object { $_.Line -notmatch 'RecordExceptions' })
+$allSeeItems = (Items-Named $hs 'Red_Stapler').Count -gt 0 -and (Items-Named $cs 'Red_Stapler').Count -gt 0 -and
+               (Items-Named $os 'Red_Stapler').Count -gt 0 -and (Items-Named $os 'Pizza_Box').Count -gt 0
+Check 'P2.2 Stapler + pizza delivery seen by all 3' $allSeeItems 'Red_Stapler and Pizza_Box in host, client and observer status'
+
+$clientSeesFish = @(Items-Named $cs 'Fish' | Where-Object { $_.Lifted -and $_.Holders -contains '0' }).Count
+$observerSeesFish = @(Items-Named $os 'Fish' | Where-Object { $_.Lifted -and $_.Holders -contains '0' }).Count
+Check 'P2.1 Others see the host carrying the fish' ($clientSeesFish -gt 0 -and $observerSeesFish -gt 0) "client $clientSeesFish, observer $observerSeesFish lines"
+
+$fishDone = @(Select-String -Path $hostLog -Pattern 'EVENT t=[\d.]+ task-completed Microwave_Fish by 0')
+$stink = @(Select-String -Path $hostLog -SimpleMatch '[Stink] Stink zone')
+$smell = @(Select-String -Path $hostLog -SimpleMatch '] Smell loudness')
+Check 'P2.3 Microwave Fish completes -> stink + smell' ($fishDone.Count -eq 1 -and $stink.Count -ge 1 -and $smell.Count -ge 1) "completions $($fishDone.Count), stink zones $($stink.Count), smell noises $($smell.Count)"
+$othersSeeMicrowave = @($cs + $os | ForEach-Object { $_.Stations } | Where-Object { $_.Task -eq 'Microwave_Fish' -and $_.Progress -gt 0.3 }).Count
+Check 'P2.3 Others see the microwave progress' ($othersSeeMicrowave -gt 0) "$othersSeeMicrowave client/observer lines with Microwave_Fish > 30%"
+
+$pizzaHost = Items-Named $hs 'Pizza_Box'
+$oneCorner = @($pizzaHost | Where-Object { $_.Holders.Count -eq 1 -and -not $_.Lifted }).Count
+$twoLifted = @($pizzaHost | Where-Object { $_.Holders.Count -eq 2 -and $_.Lifted })
+Check 'P2.1 Pizza: one person cannot lift it' ((Test-Event $hostLog 'pizza-lifted') -and ($oneCorner -ge 0) -and
+      @(Select-String -Path $hostLog -Pattern 'Pizza Box grabbed by client \d+ \(1 holder\(s\), lifted=False\)').Count -ge 1) "host log: first grab not lifted; $oneCorner status lines with one holder"
+Check 'P2.1 Pizza: two people lift it' ($twoLifted.Count -gt 0) "$($twoLifted.Count) host lines with 2 holders, lifted"
+$moved = 0
+if ($twoLifted.Count -gt 0) { $moved = Get-Distance $twoLifted[0].Pos $pizzaHost[-1].Pos }
+Check 'P2.1 Pizza carried together (moved >= 2 m)' ($moved -ge 2) ('pizza moved {0:F1} m from where it was lifted' -f $moved)
+$observerSawLift = @(Items-Named $os 'Pizza_Box' | Where-Object { $_.Holders.Count -eq 2 -and $_.Lifted }).Count
+Check 'P2.1 Observer sees both carrying the pizza' ($observerSawLift -gt 0) "$observerSawLift observer lines with 2 holders"
+
+$lastHost = $pizzaHost[-1]
+$lastClient = @(Items-Named ($cs | Where-Object Connected) 'Pizza_Box')[-1]
+$lastObserver = @(Items-Named ($os | Where-Object Connected) 'Pizza_Box')[-1]
+$consistent = $false; $dc = -1; $do = -1
+if ($lastHost -and $lastClient -and $lastObserver) {
+    $dc = Get-Distance $lastHost.Pos $lastClient.Pos; $do = Get-Distance $lastHost.Pos $lastObserver.Pos
+    $consistent = $dc -lt 0.3 -and $do -lt 0.3 -and $lastHost.Holders.Count -eq 0 -and $lastClient.Holders.Count -eq 0 -and $lastObserver.Holders.Count -eq 0
+}
+Check 'P2.1 Dropped pizza rests in the same place for all 3' $consistent ('client {0:F2} m, observer {1:F2} m from host' -f $dc, $do)
+
+# ---- Leaving (3 players -> the client leaves -> host sees 2)
+$leftOk = [bool](Select-String -Path $hostLog -Pattern 'EVENT t=[\d.]+ player-left now 2')
+Check 'Client Leave removes its capsule on host' $leftOk 'host EVENT player-left now 2'
+
+$exceptions = @(Select-String -Path $hostLog, $clientLog, $observerLog -Pattern 'Exception' | Where-Object { $_.Line -notmatch 'RecordExceptions' })
 Check 'No exceptions in logs' ($exceptions.Count -eq 0) "$($exceptions.Count) exception lines"
 
 $results | Format-Table -AutoSize | Out-String -Width 200 | Write-Host

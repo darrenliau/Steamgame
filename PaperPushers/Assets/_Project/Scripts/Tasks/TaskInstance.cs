@@ -63,6 +63,8 @@ namespace PaperPushers.Tasks
         {
             if (IsCompleted)
                 return WorkResult.None;
+            if (IsAutomaticStep) // holding E doesn't speed up the microwave
+                return TickAutomatic(dt);
 
             if (workers == null || workers.Count < CurrentStep.PlayersRequired)
             {
@@ -92,10 +94,33 @@ namespace PaperPushers.Tasks
             return WorkResult.StepCompleted;
         }
 
+        /// <summary>True when the current step runs by itself (e.g. microwaving).</summary>
+        public bool IsAutomaticStep => !IsCompleted && CurrentStep.Automatic;
+
+        /// <summary>Advance an automatic step (no players needed). Other steps are unaffected.</summary>
+        public WorkResult TickAutomatic(float dt)
+        {
+            if (!IsAutomaticStep)
+                return WorkResult.None;
+            IdleSeconds = 0f;
+            StepElapsed += dt;
+            if (StepElapsed < CurrentStep.HoldDuration)
+                return WorkResult.Progressed;
+            StepElapsed = 0f;
+            CurrentStepIndex++;
+            if (CurrentStepIndex >= Definition.Steps.Count)
+            {
+                CurrentStepIndex = Definition.Steps.Count - 1;
+                State = TaskState.Completed;
+                return WorkResult.TaskCompleted;
+            }
+            return WorkResult.StepCompleted;
+        }
+
         /// <summary>Nobody is working: keep progress for the grace period, then let it decay.</summary>
         public void Idle(float dt)
         {
-            if (IsCompleted)
+            if (IsCompleted || IsAutomaticStep)
                 return;
             IdleSeconds += dt;
             if (IdleSeconds > GraceSeconds)

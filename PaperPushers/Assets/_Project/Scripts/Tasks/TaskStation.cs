@@ -23,6 +23,8 @@ namespace PaperPushers.Tasks
         private readonly SyncVar<string> _taskName = new SyncVar<string>(string.Empty);
         private readonly SyncVar<float> _progress = new SyncVar<float>(0f);
         private readonly SyncVar<int> _workers = new SyncVar<int>(0);
+        /// <summary>An automatic step (e.g. microwaving) is running here: nothing for players to do.</summary>
+        private readonly SyncVar<bool> _busy = new SyncVar<bool>(false);
 
         // Host only.
         private readonly HashSet<Interactor> _holders = new HashSet<Interactor>();
@@ -35,6 +37,24 @@ namespace PaperPushers.Tasks
         public string TaskName => _taskName.Value;
         public float Progress01 => _progress.Value;
         public int WorkerCount => _workers.Value;
+        public bool IsBusy => _busy.Value;
+
+        /// <summary>The item players must carry to work here (from the task's first hands-on step at this kind of station).</summary>
+        public ItemDefinition RequiredItem
+        {
+            get
+            {
+                TaskDefinition def = CurrentTask();
+                if (def == null)
+                    return null;
+                foreach (TaskStep s in def.Steps)
+                {
+                    if (s.Station == stationType && !s.Automatic)
+                        return s.RequiredItem;
+                }
+                return null;
+            }
+        }
 
         /// <summary>Raised on every client (and host) when the synced display changes. UI listens.</summary>
         public event Action DisplayChanged;
@@ -66,12 +86,28 @@ namespace PaperPushers.Tasks
 
         public InteractionKind Kind => InteractionKind.Hold;
 
-        public bool CanInteract(Interactor who) => CurrentTask() != null;
+        public bool CanInteract(Interactor who) => CurrentTask() != null && !IsBusy && HasRequiredItem(who);
 
         public string GetPrompt(Interactor who)
         {
             TaskDefinition def = CurrentTask();
-            return def != null ? def.DisplayName : displayName;
+            if (def == null)
+                return displayName;
+            if (IsBusy)
+                return $"{def.DisplayName} (in progress…)";
+            ItemDefinition need = RequiredItem;
+            if (need != null && !HasRequiredItem(who))
+                return $"{def.DisplayName} (needs {need.DisplayName})";
+            return def.DisplayName;
+        }
+
+        private bool HasRequiredItem(Interactor who)
+        {
+            ItemDefinition need = RequiredItem;
+            if (need == null)
+                return true;
+            CarrySystem carry = who != null ? who.GetComponent<CarrySystem>() : null;
+            return carry != null && carry.IsCarrying && carry.Held.Definition == need;
         }
 
         public bool TryGetProgress(Interactor who, out float progress01)
@@ -110,10 +146,35 @@ namespace PaperPushers.Tasks
             if (!IsServerInitialized || TaskSystem.Instance == null)
                 return;
             if (_workersThisFrame.Count > 0)
-                TaskSystem.Instance.ServerWork(this, _workersThisFrame, Time.deltaTime);
+            {
+                TaskStep finished = TaskSystem.Instance.ServerWork(this, _workersThisFrame, Time.deltaTime);
+                if (finished != null && finished.RequiredItem != null && finished.ConsumeItem)
+                    ConsumeRequiredItem(finished.RequiredItem);
+            }
             else
+            {
                 TaskSystem.Instance.ServerIdle(this, Time.deltaTime);
+            }
             _workersThisFrame.Clear();
+
+            TaskInstance bound = TaskSystem.Instance.InstanceAt(this);
+            bool busy = bound != null && bound.IsAutomaticStep;
+            if (_busy.Value != busy)
+                _busy.Value = busy;
+        }
+
+        /// <summary>The step used its item (e.g. the fish goes into the microwave): take it from a worker.</summary>
+        private void ConsumeRequiredItem(ItemDefinition item)
+        {
+            foreach (Interactor i in _holders)
+            {
+                CarrySystem carry = i != null ? i.GetComponent<CarrySystem>() : null;
+                if (carry != null && carry.Held != null && carry.Held.Definition == item)
+                {
+                    carry.Held.ServerConsume();
+                    return;
+                }
+            }
         }
 
         /// <summary>Host: update what everyone sees on this station's progress bar.</summary>

@@ -26,6 +26,7 @@ namespace PaperPushers.Player
 
         private PlayerPose _pose;
         private Interactor _interactor;
+        private CarrySystem _carry;
         private Vector3 _lastPosition;
         private float _speed;
         private float _lastGroundedTime;
@@ -35,12 +36,15 @@ namespace PaperPushers.Player
         /// <summary>Smoothed horizontal speed (m/s) currently fed to the Animator.</summary>
         public float Speed => _speed;
         public bool Grounded { get; private set; } = true;
+        /// <summary>Weight of the carry (arms-out) layer, 0–1.</summary>
+        public float CarryWeight { get; private set; }
         public Animator Animator => ResolveAnimator();
 
         private void Awake()
         {
             _pose = GetComponentInParent<PlayerPose>();
             _interactor = GetComponentInParent<Interactor>();
+            _carry = GetComponentInParent<CarrySystem>();
             _lastPosition = transform.position;
             _lastGroundedTime = Time.time;
         }
@@ -115,6 +119,12 @@ namespace PaperPushers.Player
             anim.SetBool(GroundedId, Grounded);
             PoseType pose = _hasPoseOverride ? _poseOverride : (_pose != null ? _pose.Pose : PoseType.Normal);
             anim.SetInteger(PoseId, (int)pose);
+
+            // Upper-body "carry" layer (arms out in front) while actually carrying something.
+            float target = _carry != null && _carry.IsCarrying ? 1f : 0f;
+            CarryWeight = Mathf.MoveTowards(CarryWeight, target, 5f * dt);
+            if (anim.layerCount > 1)
+                anim.SetLayerWeight(1, CarryWeight);
         }
 
         private void OnInteracted() => PlayInteract();

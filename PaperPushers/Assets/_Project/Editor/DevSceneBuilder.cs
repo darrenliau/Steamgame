@@ -30,7 +30,7 @@ namespace PaperPushers.EditorTools
     /// materials, the networked Player prefab, a greybox office scene and a fully wired NetworkManager.
     /// Safe to re-run: it overwrites the generated assets.
     /// </summary>
-    public static class DevSceneBuilder
+    public static partial class DevSceneBuilder
     {
         private const string Root = "Assets/_Project";
         private const string MaterialsDir = Root + "/Materials";
@@ -120,6 +120,9 @@ namespace PaperPushers.EditorTools
 
                 EditorUtility.DisplayProgressBar("Paper Pushers", "Building Player prefab…", 0.4f);
                 NetworkObject playerPrefab = BuildPlayerPrefab();
+
+                EditorUtility.DisplayProgressBar("Paper Pushers", "Building items…", 0.45f);
+                BuildItemContent();
 
                 EditorUtility.DisplayProgressBar("Paper Pushers", "Refreshing FishNet prefabs…", 0.5f);
                 // Register the new Player prefab in FishNet's DefaultPrefabObjects before wiring the NetworkManager.
@@ -282,6 +285,13 @@ namespace PaperPushers.EditorTools
 
             root.AddComponent<PlayerPose>(); // no "visual" tilt: the Animator plays the pose
 
+            // P2.1: carrying (items sit at the hand socket in front of the chest).
+            var handSocket = new GameObject("HandSocket").transform;
+            handSocket.SetParent(root.transform, false);
+            handSocket.localPosition = new Vector3(0f, 1.15f, 0.5f);
+            CarrySystem carry = root.AddComponent<CarrySystem>();
+            SetProperty(carry, "handSocket", p => p.objectReferenceValue = handSocket);
+
             // Spawned prefabs must never carry a scene id, or FishNet treats every copy as a scene object.
             root.GetComponent<NetworkObject>().SetSceneId(0);
 
@@ -400,8 +410,7 @@ namespace PaperPushers.EditorTools
             WallAlongX(breakRoom, -6f, 15f, 20f);
             WallAlongZ(breakRoom, 10f, -15f, -6f);
             Box("Counter", breakRoom, new Vector3(19.2f, 0.45f, -10.5f), new Vector3(1.2f, 0.9f, 6f), "Kitchen");
-            Box("Fridge", breakRoom, new Vector3(19.2f, 1f, -14f), new Vector3(1.2f, 2f, 1.2f), "Kitchen");
-            Box("Microwave", breakRoom, new Vector3(19.2f, 1.08f, -9f), new Vector3(0.6f, 0.35f, 0.45f), "Tech");
+            // Fridge (fish) and microwave are networked interactables: see DevSceneBuilder.Items.cs.
             Box("BreakTable", breakRoom, new Vector3(14f, 0.375f, -11f), new Vector3(2f, 0.75f, 2f), "Desk");
             Sign(breakRoom, "BREAK ROOM", new Vector3(14f, 3.3f, -6f));
 
@@ -468,8 +477,7 @@ namespace PaperPushers.EditorTools
             nmGo.AddComponent<DevMenu>();
 
             TaskSystem tasks = nmGo.AddComponent<TaskSystem>();
-            if (_powerNap != null)
-                SetArray(tasks, "availableTasks", _powerNap);
+            SetArray(tasks, "availableTasks", new Object[] { _powerNap, _microwaveFish }.Where(t => t != null).ToArray());
 
             GameObject steamGo = new GameObject("Steam");
             steamGo.AddComponent<SteamBootstrap>();
@@ -518,6 +526,9 @@ namespace PaperPushers.EditorTools
             SetProperty(station, "displayName", p => p.stringValue = "Box Fort");
             StandPoint(fort.transform, new Vector3(-16.2f, 0.08f, -12.3f), 180f);
             BuildProgressView(parent, station, new Vector3(-16.2f, 1.7f, -14f));
+
+            // P2: items, spawners and the microwave station.
+            BuildItemStations(parent);
         }
 
         /// <summary>

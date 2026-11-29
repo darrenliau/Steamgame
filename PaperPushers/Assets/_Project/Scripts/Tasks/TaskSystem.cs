@@ -65,36 +65,33 @@ namespace PaperPushers.Tasks
 
         // ------------------------------------------------------------------ host API used by stations
 
-        internal void ServerWork(TaskStation station, IReadOnlyCollection<int> workers, float dt)
+        /// <summary>
+        /// Players worked at a station for <paramref name="dt"/>. Returns the step that just finished (so the
+        /// station can use up its required item), or null.
+        /// </summary>
+        internal TaskStep ServerWork(TaskStation station, IReadOnlyCollection<int> workers, float dt)
         {
             TaskInstance task = ResolveInstance(station);
             if (task == null)
-                return;
+                return null;
 
+            TaskStep step = task.CurrentStep;
             WorkResult result = task.Work(workers, dt);
-            if (result == WorkResult.Progressed)
+            if (result == WorkResult.Progressed && !step.Automatic)
                 EmitNoise(task, station, workers, dt);
-
-            switch (result)
-            {
-                case WorkResult.TaskCompleted:
-                    Complete(task, station);
-                    break;
-                case WorkResult.StepCompleted:
-                    // The next step may need a different station: release this one.
-                    Unbind(station);
-                    station.ServerShow(null, 0f, 0);
-                    break;
-                default:
-                    station.ServerShow(task.Definition.DisplayName, task.Progress01, workers.Count);
-                    break;
-            }
+            return HandleResult(task, station, result, step, workers.Count);
         }
 
         internal void ServerIdle(TaskStation station, float dt)
         {
             if (!_bound.TryGetValue(station, out TaskInstance task))
                 return;
+            if (task.IsAutomaticStep)
+            {
+                TaskStep step = task.CurrentStep;
+                HandleResult(task, station, task.TickAutomatic(dt), step, 0);
+                return;
+            }
             task.Idle(dt);
             if (task.StepElapsed <= 0f && task.CurrentStepIndex == 0 && task.IdleSeconds > graceSeconds)
             {
@@ -143,6 +140,31 @@ namespace PaperPushers.Tasks
             return task;
         }
 
+        private TaskStep HandleResult(TaskInstance task, TaskStation station, WorkResult result, TaskStep step, int workers)
+        {
+            switch (result)
+            {
+                case WorkResult.TaskCompleted:
+                    Complete(task, station);
+                    return step;
+                case WorkResult.StepCompleted:
+                    // Stay here if the next step happens at this kind of station (e.g. microwave → microwaving);
+                    // otherwise free the station for the next step elsewhere.
+                    if (task.CurrentStep.Station == station.Type)
+                        station.ServerShow(task.Definition.DisplayName, task.Progress01, 0);
+                    else
+                    {
+                        Unbind(station);
+                        station.ServerShow(null, 0f, 0);
+                    }
+                    Debug.Log($"[Tasks] '{task.Definition.DisplayName}' (#{task.Id}) step {task.CurrentStepIndex} of {task.Definition.Steps.Count} done");
+                    return step;
+                default:
+                    station.ServerShow(task.Definition.DisplayName, task.Progress01, workers);
+                    return null;
+            }
+        }
+
         private void Complete(TaskInstance task, TaskStation station)
         {
             Unbind(station);
@@ -150,7 +172,17 @@ namespace PaperPushers.Tasks
             station.ServerShow(null, 0f, 0);
             Debug.Log($"[Tasks] Completed '{task.Definition.DisplayName}' (#{task.Id}) by client(s) {string.Join(",", task.Contributors)} — {task.Definition.Points} pts");
             station.ServerNotifyCompleted(task);
+            SpawnCompletionEffect(task, station);
             TaskCompleted?.Invoke(task, task.Contributors);
+        }
+
+        private static void SpawnCompletionEffect(TaskInstance task, TaskStation station)
+        {
+            FishNet.Object.NetworkObject prefab = task.Definition.CompletionEffect;
+            if (prefab == null || station.NetworkManager == null)
+                return;
+            FishNet.Object.NetworkObject effect = Instantiate(prefab, station.transform.position, Quaternion.identity);
+            station.NetworkManager.ServerManager.Spawn(effect);
         }
 
         private void Unbind(TaskStation station) => _bound.Remove(station);

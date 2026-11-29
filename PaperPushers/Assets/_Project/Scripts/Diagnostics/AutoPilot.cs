@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using PaperPushers.Interaction;
 using PaperPushers.Networking;
@@ -35,7 +36,7 @@ namespace PaperPushers.Diagnostics
         private const float AimDownDegrees = 32f;
 
         private enum Role { Host, Client }
-        private enum Script { None, Button, Nap }
+        private enum Script { None, Button, Nap, Fish, Pizza }
 
         private Role _role;
         private string _address;
@@ -67,6 +68,16 @@ namespace PaperPushers.Diagnostics
         private bool _toggleViewThisFrame;
         private float _pitch;          // what we've told the controller so far
         private float _pitchTarget;
+        private float _fishAt;
+        private float _pizzaAt;
+        private string _pizzaSide;
+        private bool _fishDone;
+        private bool _pizzaDone;
+        private bool _dropThisFrame;
+        private bool _walkForward;
+        private float _pendingYaw;
+        private float _pizzaLiftedAt = -1f;
+        private int _lastPlayerCount;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -92,12 +103,15 @@ namespace PaperPushers.Diagnostics
             _buttonAt = LaunchArgs.GetFloat("-buttonAt", -1f);
             _napAt = LaunchArgs.GetFloat("-napAt", -1f);
             _napFor = LaunchArgs.GetFloat("-napFor", 10f);
+            _fishAt = LaunchArgs.GetFloat("-fishAt", -1f);
+            _pizzaAt = LaunchArgs.GetFloat("-pizzaAt", -1f);
+            _pizzaSide = (LaunchArgs.Get("-pizzaSide") ?? "A").ToUpperInvariant();
 
             string capture = LaunchArgs.Get("-capture");
             if (!string.IsNullOrEmpty(capture))
                 _recorder = FrameRecorder.Create(capture, FrameRecorder.CaptureSource.Screen, Screen.width, Screen.height, 15f);
 
-            if (_turnSign != 0 || _buttonAt >= 0f || _napAt >= 0f)
+            if (_turnSign != 0 || _buttonAt >= 0f || _napAt >= 0f || _fishAt >= 0f || _pizzaAt >= 0f)
                 PlayerInputReader.Override = this;
 
             TaskStation.LocalTaskCompleted += OnLocalTaskCompleted;
@@ -144,6 +158,7 @@ namespace PaperPushers.Diagnostics
             float t = Time.time - _startTime;
             _jumpThisFrame = false;
             _pressThisFrame = false;
+            _dropThisFrame = false;
             _toggleViewThisFrame = false;
 
             if (cm != null && cm.IsClientConnected && _connectedAt < 0f)
@@ -163,6 +178,9 @@ namespace PaperPushers.Diagnostics
                 _lostPeerAt = Time.time;
                 LogEvent("peer-left");
             }
+            if (players.Count < _lastPlayerCount && !_left)
+                LogEvent($"player-left now {players.Count}");
+            _lastPlayerCount = players.Count;
 
             // Screenshots at milestones (each once).
             if (_connectedAt >= 0f && Time.time - _connectedAt > 2f)
@@ -236,6 +254,73 @@ namespace PaperPushers.Diagnostics
                         BeginScript(Script.Button, self, FindStandPoint<DebugInteractable>());
                     else if (_napAt >= 0f && !_napDone && t >= _napAt)
                         BeginScript(Script.Nap, self, FindNapStandPoint());
+                    else if (_fishAt >= 0f && !_fishDone && t >= _fishAt)
+                        BeginScript(Script.Fish, self, FindSpawnerStandPoint("Fish", "StandPoint"));
+                    else if (_pizzaAt >= 0f && !_pizzaDone && t >= _pizzaAt)
+                        BeginScript(Script.Pizza, self, FindSpawnerStandPoint("Pizza Box", "StandPoint" + _pizzaSide));
+                    break;
+
+                case Script.Fish:
+                    // Take a fish from the fridge, carry it to the microwave, hold E until it's in.
+                    float sinceFish = Time.time - _scriptStarted;
+                    if (sinceFish > 0.5f && sinceFish < 0.6f)
+                    {
+                        _pressThisFrame = true;
+                        LogEvent("take-fish");
+                    }
+                    if (sinceFish > 1.6f && sinceFish < 1.7f)
+                    {
+                        Transform microwave = FindStationStandPoint(StationType.Microwave);
+                        if (microwave != null)
+                            Teleport(self, microwave);
+                        ShotOnce(_role == Role.Host ? "7-host-carrying-fish" : "7-client-carrying-fish");
+                        LogEvent("at-microwave");
+                    }
+                    _holdInteract = sinceFish > 2.2f && sinceFish < 6f;
+                    if (sinceFish >= 6.5f)
+                    {
+                        _fishDone = true;
+                        LogEvent("fish-finished");
+                        EndScript();
+                    }
+                    break;
+
+                case Script.Pizza:
+                    // Grab one side of the pizza box; once both sides are held, turn round, walk 2 s, drop.
+                    float sincePizza = Time.time - _scriptStarted;
+                    if (sincePizza > 0.5f && sincePizza < 0.6f)
+                    {
+                        _pressThisFrame = true;
+                        LogEvent("grab-pizza");
+                    }
+                    CarrySystem carry = self.GetComponent<CarrySystem>();
+                    if (_pizzaLiftedAt < 0f && carry != null && carry.IsCarrying)
+                    {
+                        _pizzaLiftedAt = Time.time;
+                        _pendingYaw = 180f;   // turn round together…
+                        _pitchTarget = 0f;    // …and look ahead
+                        LogEvent("pizza-lifted");
+                    }
+                    if (_pizzaLiftedAt >= 0f)
+                    {
+                        float carried = Time.time - _pizzaLiftedAt;
+                        _walkForward = carried > 0.6f && carried < 2.6f;
+                        if (carried > 1.5f)
+                            ShotOnce(_role == Role.Host ? "8-host-carrying-pizza" : "8-client-carrying-pizza");
+                        if (carried > 3f && carried < 3.1f)
+                        {
+                            _dropThisFrame = true;
+                            LogEvent("drop-pizza");
+                        }
+                    }
+                    if ((_pizzaLiftedAt >= 0f && Time.time - _pizzaLiftedAt > 4f) || sincePizza > 12f)
+                    {
+                        if (_pizzaLiftedAt < 0f)
+                            LogEvent("pizza-never-lifted");
+                        _walkForward = false;
+                        _pizzaDone = true;
+                        EndScript();
+                    }
                     break;
 
                 case Script.Button:
@@ -271,7 +356,10 @@ namespace PaperPushers.Diagnostics
             if (standPoint == null)
             {
                 LogEvent($"no-stand-point-for-{script}");
-                if (script == Script.Button) _buttonDone = true; else _napDone = true;
+                if (script == Script.Button) _buttonDone = true;
+                else if (script == Script.Nap) _napDone = true;
+                else if (script == Script.Fish) _fishDone = true;
+                else _pizzaDone = true;
                 return;
             }
             Teleport(self, standPoint);
@@ -304,6 +392,27 @@ namespace PaperPushers.Diagnostics
             return target != null ? target.transform.Find("StandPoint") : null;
         }
 
+        /// <summary>Stand point on the spawner of a given item (by display name).</summary>
+        private static Transform FindSpawnerStandPoint(string itemName, string standPointName)
+        {
+            foreach (ItemSpawner s in Object.FindObjectsByType<ItemSpawner>())
+            {
+                if (s.ItemPrefab != null && s.ItemPrefab.DisplayName == itemName)
+                    return s.transform.Find(standPointName);
+            }
+            return null;
+        }
+
+        private static Transform FindStationStandPoint(StationType type)
+        {
+            foreach (TaskStation s in Object.FindObjectsByType<TaskStation>())
+            {
+                if (s.Type == type)
+                    return s.transform.Find("StandPoint");
+            }
+            return null;
+        }
+
         private static Transform FindNapStandPoint()
         {
             foreach (TaskStation s in Object.FindObjectsByType<TaskStation>())
@@ -317,7 +426,7 @@ namespace PaperPushers.Diagnostics
         // ------------------------------------------------------------------ bot input
 
         private bool Circling => _turnSign != 0 && _script == Script.None && !_left && Players(out PlayerController self).Count > 0 && self != null;
-        public Vector2 Move => Circling ? Vector2.up : Vector2.zero;
+        public Vector2 Move => Circling || _walkForward ? Vector2.up : Vector2.zero;
 
         public Vector2 LookDelta
         {
@@ -333,6 +442,11 @@ namespace PaperPushers.Diagnostics
                 }
                 if (Circling)
                     delta.x = _turnSign * TurnDegreesPerSecond * Time.deltaTime / MouseSensitivity;
+                if (Mathf.Abs(_pendingYaw) > 0.01f)
+                {
+                    delta.x += _pendingYaw / MouseSensitivity;
+                    _pendingYaw = 0f;
+                }
                 return delta;
             }
         }
@@ -342,6 +456,7 @@ namespace PaperPushers.Diagnostics
         public bool ToggleViewPressed => _toggleViewThisFrame;
         public bool InteractHeld => _holdInteract;
         public bool InteractPressed => _pressThisFrame;
+        public bool DropPressed => _dropThisFrame;
 
         // ------------------------------------------------------------------ reporting
 
@@ -407,10 +522,29 @@ namespace PaperPushers.Diagnostics
 
             int serverClients = cm != null && cm.IsServerRunning ? cm.NetworkManager.ServerManager.Clients.Count : -1;
             Debug.Log(string.Format(CultureInfo.InvariantCulture,
-                "[AutoPilot] STATUS t={0:F1} role={1} connected={2} serverClients={3} players={4} owned={5} cameras={6} buttonUses={7} self={8} others=[{9}] stations=[{10}]",
+                "[AutoPilot] STATUS t={0:F1} role={1} connected={2} serverClients={3} players={4} owned={5} cameras={6} buttonUses={7} self={8} others=[{9}] stations=[{10}] items=[{11}]",
                 t, _role, cm != null && cm.IsClientConnected, serverClients, players.Count, owned, cameras,
                 button != null ? button.Uses : -1,
-                self != null ? Vec(self.transform.position) : "-", others, stations));
+                self != null ? Vec(self.transform.position) : "-", others, stations, ItemsStatus()));
+        }
+
+        /// <summary>name#id:holderIds:lifted@(x,y,z) for every item, e.g. Pizza_Box#41:0,1:1@(0.1,1.2,-9.3).</summary>
+        private static string ItemsStatus()
+        {
+            var sb = new StringBuilder();
+            foreach (NetworkItem item in NetworkItem.All)
+            {
+                if (item == null || !item.IsSpawned)
+                    continue;
+                string holders = item.HolderCount == 0 ? "-" :
+                    string.Join(",", new[] { item.HolderA, item.HolderB }
+                        .Where(h => h != null).Select(h => h.OwnerId.ToString(CultureInfo.InvariantCulture)));
+                sb.Append(sb.Length == 0 ? "" : ";")
+                  .Append(item.DisplayName.Replace(' ', '_')).Append('#').Append(item.ObjectId).Append(':')
+                  .Append(holders).Append(':').Append(item.IsLifted ? '1' : '0').Append('@')
+                  .Append(Vec(item.transform.position));
+            }
+            return sb.ToString();
         }
 
         private void ShotOnce(string name)
