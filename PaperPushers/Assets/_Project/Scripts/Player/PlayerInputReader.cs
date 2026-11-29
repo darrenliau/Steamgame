@@ -7,6 +7,20 @@ using InputKey = UnityEngine.InputSystem.Key;
 namespace PaperPushers.Player
 {
     /// <summary>
+    /// Replaces the player's movement input — used by test bots (Diagnostics.AutoPilot).
+    /// Menu keys (Esc, F1, mouse clicks) still come from the real devices.
+    /// </summary>
+    public interface IPlayerInputSource
+    {
+        Vector2 Move { get; }
+        /// <summary>Mouse-equivalent look delta for this frame, in pixels.</summary>
+        Vector2 LookDelta { get; }
+        bool Sprint { get; }
+        bool JumpPressed { get; }
+        bool ToggleViewPressed { get; }
+    }
+
+    /// <summary>
     /// Reads raw keyboard/mouse input for the local player.
     /// Works with the new Input System package or the legacy Input Manager,
     /// whichever the project has enabled (Project Settings → Player → Active Input Handling).
@@ -19,11 +33,16 @@ namespace PaperPushers.Player
         private const float LegacyMouseScale = 10f;
 #endif
 
+        /// <summary>When set, movement/look/jump/sprint/view come from here instead of the devices.</summary>
+        public static IPlayerInputSource Override { get; set; }
+
         /// <summary>WASD as a vector (x = strafe, y = forward), length ≤ 1.</summary>
         public static Vector2 Move
         {
             get
             {
+                if (Override != null)
+                    return Vector2.ClampMagnitude(Override.Move, 1f);
                 Vector2 v = Vector2.zero;
                 if (IsHeld(KeyCode.W)) v.y += 1f;
                 if (IsHeld(KeyCode.S)) v.y -= 1f;
@@ -38,6 +57,8 @@ namespace PaperPushers.Player
         {
             get
             {
+                if (Override != null)
+                    return Override.LookDelta;
 #if ENABLE_INPUT_SYSTEM
                 return Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
 #else
@@ -59,9 +80,9 @@ namespace PaperPushers.Player
             }
         }
 
-        public static bool Sprint => IsHeld(KeyCode.LeftShift);
-        public static bool JumpPressed => WasPressed(KeyCode.Space);
-        public static bool ToggleViewPressed => WasPressed(KeyCode.V);
+        public static bool Sprint => Override != null ? Override.Sprint : IsHeld(KeyCode.LeftShift);
+        public static bool JumpPressed => Override != null ? Override.JumpPressed : WasPressed(KeyCode.Space);
+        public static bool ToggleViewPressed => Override != null ? Override.ToggleViewPressed : WasPressed(KeyCode.V);
         public static bool EscapePressed => WasPressed(KeyCode.Escape);
         public static bool ToggleMenuPressed => WasPressed(KeyCode.F1);
 

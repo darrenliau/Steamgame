@@ -173,6 +173,27 @@ Player logs for builds: `%USERPROFILE%\AppData\LocalLow\Paper Pushers Team\Paper
 
 ---
 
+## 4b. Automated Testing
+
+Close the Unity editor, then from the repo root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Tools\run-tests.ps1
+```
+
+| What runs | Covers | Output |
+|---|---|---|
+| Edit-mode tests | Assembly wiring, `ConnectionManager` guards | `TestResults/editmode.xml` |
+| Play-mode `HostSmokeTests` | Host → one owned player → Leave | `TestResults/playmode.xml` |
+| Play-mode `Checkpoint1Tests` | **Checkpoint 1** with simulated keyboard/mouse: walk, sprint, mouse look, `V`, jump, Leave | `TestResults/Captures/Checkpoint1/` — `.mp4` + `shots/*.png` |
+| `Tools/run-checkpoint2.ps1` | **Checkpoint 2**: two builds on this PC, host + client bots, 11 checks from their logs | `TestResults/Captures/Checkpoint2/` — host/client/side-by-side `.mp4`, shots, logs |
+
+The Checkpoint 2 run opens two small game windows for ~25 s (your mouse stays free). Windows may ask to allow *PaperPushers* through the firewall the first time — local tests work either way.
+
+**Checkpoint 3 (Steam) still needs two PCs** with two Steam accounts that are friends.
+
+Run a bot yourself, e.g. a host that records itself: `PaperPushers.exe -autohost -bot circle-right -capture C:\temp\run -quitAfter 30` (all options are listed in `AutoPilot.cs`).
+
 ## 5. Code Map
 
 | File | Role |
@@ -186,6 +207,12 @@ Player logs for builds: `%USERPROFILE%\AppData\LocalLow\Paper Pushers Team\Paper
 | `Scripts/Player/PlayerInputReader.cs` | Keyboard/mouse reading that works with either Unity input backend. |
 | `Editor/DevSceneBuilder.cs` | The *Build Dev Scene* menu. |
 | `Editor/SteamAppIdPostBuild.cs` | Copies `steam_appid.txt` into test builds. |
+| `Scripts/Diagnostics/FrameRecorder.cs` | Saves PNG frames + screenshots (camera in tests, whole window in builds). |
+| `Scripts/Diagnostics/AutoPilot.cs` | Command-line bot for builds (`-autohost`, `-autojoin`, `-bot`, `-capture`, …). |
+| `Editor/CaptureEncoder.cs` | Frames → `.mp4` (and side-by-side), via Unity's built-in encoder. |
+| `Shaders/WorldText.shader` | Depth-tested, one-sided 3D text for signs and name tags. |
+| `Tests/EditMode`, `Tests/PlayMode` | Automated tests (see §4b). |
+| `../Tools/run-tests.ps1`, `../Tools/run-checkpoint2.ps1` | Run everything / the two-instance bot test. |
 
 ## 6. Known Limitations
 

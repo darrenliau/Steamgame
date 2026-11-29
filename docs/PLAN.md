@@ -34,6 +34,12 @@
 
 ### Verification commands
 
+**One command for everything** (Windows, editor closed): `powershell -ExecutionPolicy Bypass -File Tools\run-tests.ps1` — edit-mode + play-mode tests, the recorded Checkpoint 1 tour, and the two-instance Checkpoint 2 bot run (`-SkipCheckpoint2` to skip it; it opens two game windows for ~25 s). Videos and screenshots land in `TestResults/Captures/**` — **look at them**: the screenshots have already caught bugs the asserts didn't (see SETUP.md §4b).
+
+When a task adds visible gameplay, extend the tests the same way: a play-mode test driving input through `InputTestFixture` + `FrameRecorder` shots, and/or an `AutoPilot` bot behaviour + a check in `Tools/run-checkpoint2.ps1`.
+
+Individual commands:
+
 ```bash
 # Compile check (exit code ≠ 0 on script errors). Adjust the Unity path for your install.
 "<UnityEditor>" -batchmode -nographics -projectPath PaperPushers -quit -logFile -
@@ -76,11 +82,11 @@ The code for milestones 1–3 was written without a Unity compiler. It was then 
   - Commit `ProjectSettings/`, `Packages/packages-lock.json`, all `.meta` files.
 - **Done when:** batch-mode compile exits 0; no errors in Console; the *Paper Pushers* menu exists.
 
-### P0.2 🟡 Generate and smoke-test the dev scene
+### P0.2 ✅ Generate and smoke-test the dev scene
 - **Depends:** P0.1
 - **Do:** Run *Paper Pushers → Setup → Build Dev Scene*. Fix any `[Setup]` errors (e.g. a changed serialized field name). Play → Host → walk around.
 - **Done when:** SETUP.md Checkpoint 1 passes; re-running the builder produces no errors; generated scene/prefab/materials committed.
-- **Status (2026-11-29):** ✅ builder runs clean twice (batch entry `BuildDevSceneBatch`), assets committed, Player registered in `DefaultPrefabObjects`, prefab `SceneId: 0`, all NetworkManager/ConnectionManager refs wired. ✅ `HostSmokeTests` (play mode): Host → exactly one owned player spawns → Disconnect stops cleanly. 👤 **Remaining:** a human presses Play → Host and walks/looks/jumps (Checkpoint 1's feel check).
+- **Status (2026-11-29):** ✅ builder runs clean twice (batch entry `BuildDevSceneBatch`), assets committed, Player registered in `DefaultPrefabObjects`, prefab `SceneId: 0`, all NetworkManager/ConnectionManager refs wired. ✅ `HostSmokeTests` (play mode): Host → exactly one owned player spawns → Disconnect stops cleanly. ✅ `Checkpoint1Tests` automates Checkpoint 1 with simulated keyboard/mouse (walk ≈ 4 m/s, sprint ≈ 6.5 m/s, mouse turn 90°, V third person, jump ≈ 1 m, Leave → overview) and records a video. Optional 👤: play it yourself to judge the *feel* (speeds, camera sensitivity).
 
 ### P0.3 ✅ Assembly definitions + test framework
 - **Depends:** P0.1
@@ -98,7 +104,7 @@ The code for milestones 1–3 was written without a Unity compiler. It was then 
 - **Depends:** P0.2
 - **Do:** SETUP.md Checkpoint 2 (Multiplayer Play Mode) yourself. Prepare a Windows build for Checkpoint 3 and ask the human to run the two-PC Steam test.
 - **Done when:** Checkpoints 2 and 3 pass. Record any fixes in SETUP.md troubleshooting.
-- **Status (2026-11-29):** Windows build ready in `PaperPushers/Builds/Windows/` (git-ignored; `steam_appid.txt` and `steam_api64.dll` included). Build command: `"<UnityEditor>" -batchmode -nographics -projectPath PaperPushers -buildTarget Win64 -buildWindows64Player Builds/Windows/PaperPushers.exe -quit -logFile -` (the path is relative to `PaperPushers/`). 👤 Waiting on a human for Checkpoint 2: two copies of the build on one PC (Host / Join `localhost`) or Multiplayer Play Mode. Checkpoint 3 needs two PCs with two Steam accounts that are friends.
+- **Status (2026-11-29):** Windows build ready in `PaperPushers/Builds/Windows/` (git-ignored; `steam_appid.txt` and `steam_api64.dll` included). Build command: `"<UnityEditor>" -batchmode -nographics -projectPath PaperPushers -buildTarget Win64 -buildWindows64Player Builds/Windows/PaperPushers.exe -quit -logFile -` (the path is relative to `PaperPushers/`). ✅ **Checkpoint 2 automated** by `Tools/run-checkpoint2.ps1`: two builds on one PC (host + client bots via `AutoPilot`), 11 log checks all pass (connect, see 2 players, own exactly 1, one camera each, see each other move, names synced, Leave removes the capsule, no exceptions) + side-by-side video. 👤 **Remaining: Checkpoint 3** (Steam) needs two PCs with two Steam accounts that are friends — can't be automated on one PC.
 
 ---
 
@@ -282,7 +288,7 @@ The code for milestones 1–3 was written without a Unity compiler. It was then 
 
 ### P7.3 Juice pass (greybox-level)
 - **Depends:** P7.1
-- **Do:** basic SFX (footsteps, snore, microwave ding, copier, Boss whistle), simple particle effects (stink cloud, confetti on results), camera shake on being caught.
+- **Do:** basic SFX (footsteps, snore, microwave ding, copier, Boss whistle), simple particle effects (stink cloud, confetti on results), camera shake on being caught. Name-tag readability: white tags vanish against light walls/sign boards (seen in Checkpoint 2 screenshots) — add a dark backing plate or outline.
 - **Done when:** every task and catch has audible/visual feedback.
 
 ### P7.4 👤 Playtests
@@ -336,3 +342,6 @@ Record choices made during implementation (date — decision — why).
 - 2026-11-29 — FishNet pinned to **4.7.3**, not 4.7.4 — the public 4.7.4 tag ships Pro-only code in `Plugins/Yak/Core/ClientSocket.cs` and doesn't compile. Every API we use exists in 4.7.3. Re-check when 4.7.5+ is out.
 - 2026-11-29 — *Active Input Handling* = Input System only (`activeInputHandler: 1`) — matches ARCHITECTURE.md; batch-mode never shows Unity's "enable backends?" prompt, so it's set in `ProjectSettings.asset`.
 - 2026-11-29 — Removed packages Unity's new-project template added on first open (Purchasing, Analytics, Version Control, 2D, Timeline, XR legacy input, Multiplayer Center); kept AI Navigation for P4.1. Input System is 1.20.1 (Unity 6.6 upgraded it from 1.11.2).
+- 2026-11-29 — Automated testing = Unity Test Framework + Input System `InputTestFixture` (in-engine input simulation) and command-line `AutoPilot` bots in real builds, with `FrameRecorder` + `CaptureEncoder` (Unity's built-in `MediaEncoder`, no ffmpeg) for videos/screenshots. AltTester (external Playwright-style driver) deferred until real menus exist (P7.2).
+- 2026-11-29 — `PlayerController.LocalCursorCaptured` is our own flag, not `Cursor.lockState` — the OS can't lock a cursor without a window (batch tests), and bots keep the OS cursor free.
+- 2026-11-29 — Sign/name-tag text uses `PaperPushers/World Text` (depth-tested, front face only) instead of Unity's GUI/Text shader, which drew through walls and showed mirrored back labels.

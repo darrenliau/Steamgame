@@ -113,6 +113,9 @@ namespace PaperPushers.Player
 
         private static string GetLocalPlayerName()
         {
+            string fromArgs = Diagnostics.LaunchArgs.Get("-playername");
+            if (!string.IsNullOrWhiteSpace(fromArgs))
+                return fromArgs;
             if (SteamBootstrap.Initialized)
                 return SteamBootstrap.LocalPersonaName;
             return $"Worker {Random.Range(100, 1000)}";

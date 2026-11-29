@@ -19,5 +19,5 @@ Goofy online office party game (Unity 6, 1–10 players, Steam). Current focus: 
 - Content (tasks, items, cosmetics, modes, Boss tuning) → ScriptableObjects under `Assets/_Project/Data/`.
 - Gameplay code raises events; UI subscribes. No gameplay → UI calls.
 - Start/stop networking only via `ConnectionManager`.
-- Before committing: batch-mode compile must exit 0 and edit-mode tests must pass (commands in `docs/PLAN.md`). Commit `.meta` files; never commit `Library/`, `Temp/`, `Logs/`, `Builds/`.
+- Before committing: `Toolsun-tests.ps1` must pass (or at least compile + edit-mode + play-mode; commands in `docs/PLAN.md`). Look at the screenshots/videos it writes to `TestResults/Captures/`. Commit `.meta` files; never commit `Library/`, `Temp/`, `Logs/`, `Builds/`.
 - Commit messages: `P<phase>.<task>: <summary>`.
