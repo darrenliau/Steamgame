@@ -109,6 +109,21 @@ namespace PaperPushers.Tasks
             station.ServerShow(task.Definition.DisplayName, task.Progress01, 0);
         }
 
+        /// <summary>
+        /// Host: the Boss caught someone here — the half-finished task is reset (progress lost). Automatic steps
+        /// (the microwave already running) are left alone. Returns the cancelled task's definition, or null.
+        /// </summary>
+        public TaskDefinition ServerCancel(TaskStation station)
+        {
+            if (station == null || !_bound.TryGetValue(station, out TaskInstance task) || task.IsAutomaticStep)
+                return null;
+            Unbind(station);
+            _active.Remove(task);
+            station.ServerShow(null, 0f, 0);
+            Debug.Log($"[Tasks] '{task.Definition.DisplayName}' (#{task.Id}) at {station.name} reset by the Boss");
+            return task.Definition;
+        }
+
         internal void ServerStationStopped(TaskStation station)
         {
             if (_bound.TryGetValue(station, out TaskInstance task))

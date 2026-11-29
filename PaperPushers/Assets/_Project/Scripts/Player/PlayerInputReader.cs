@@ -21,6 +21,8 @@ namespace PaperPushers.Player
         bool InteractHeld { get; }
         bool InteractPressed { get; }
         bool DropPressed { get; }
+        /// <summary>Hold F at a desk: Look Busy (P4.4).</summary>
+        bool LookBusyHeld { get; }
     }
 
     /// <summary>
@@ -89,6 +91,7 @@ namespace PaperPushers.Player
         public static bool InteractHeld => Override != null ? Override.InteractHeld : IsHeld(KeyCode.E);
         public static bool InteractPressed => Override != null ? Override.InteractPressed : WasPressed(KeyCode.E);
         public static bool DropPressed => Override != null ? Override.DropPressed : WasPressed(KeyCode.Q);
+        public static bool LookBusyHeld => Override != null ? Override.LookBusyHeld : IsHeld(KeyCode.F);
         public static bool EscapePressed => WasPressed(KeyCode.Escape);
         public static bool ToggleMenuPressed => WasPressed(KeyCode.F1);
 
@@ -138,6 +141,7 @@ namespace PaperPushers.Player
                 case KeyCode.V: return InputKey.V;
                 case KeyCode.E: return InputKey.E;
                 case KeyCode.Q: return InputKey.Q;
+                case KeyCode.F: return InputKey.F;
                 case KeyCode.Space: return InputKey.Space;
                 case KeyCode.LeftShift: return InputKey.LeftShift;
                 case KeyCode.Escape: return InputKey.Escape;

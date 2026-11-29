@@ -31,6 +31,11 @@ namespace PaperPushers.Match
             if (taskId == "microwave_fish") s.Fish++;
         }
 
+        /// <summary>Boss (P4.3–4.5): a warning (Most Wanted), a snitch, or being seen slacking (breaks Ghost).</summary>
+        public void ServerRecordWarning(int clientId) => Stats(clientId).Warnings++;
+        public void ServerRecordSnitch(int clientId) => Stats(clientId).Snitches++;
+        public void ServerRecordSighting(int clientId) => Stats(clientId).Sightings++;
+
         public List<AwardRules.Award> Compute()
         {
             foreach (KeyValuePair<int, AwardRules.PlayerStats> kv in _stats)

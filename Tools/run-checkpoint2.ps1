@@ -58,16 +58,19 @@ $observerLog = Join-Path $out 'observer.log'
 # Timelines (each bot's own clock; the client starts ~3 s after the host, the observer ~5 s after):
 #   host:     circle -> starts a 40 s shift at 4 s (5 s briefing; 17:00 at ~49 s) -> fridge fish at 6 s -> microwave -> pizza side A at 23 s -> quit 62
 #   client:   circle -> Test Button 6 s -> Power Nap 8-18 s -> pizza side B at 20 s (= host 23) -> sees results -> Leave 52 s -> quit 56
-#   observer: joins after the shift started (late joiner: must get a team + list), reports what it sees -> quit 54
+#   observer: joins after the shift started (late joiner: must get a team + list), reports what it sees,
+#             snitches on Marketing at 12 s (= host ~17, while the client naps) -> quit 54
+#   Boss: passive on the host (patrols and notices, never catches, so the timelines above hold); at host 11 s
+#         a debug catch of the observer checks the "SEE ME IN MY OFFICE" broadcast (Accounts has 0 points then).
 $hostArgs = @('-autohost', '-bot', 'circle-right', '-playername', (Q 'Host Bot'),
               '-capture', (Q (Join-Path $out 'host')), '-fishAt', '6', '-pizzaAt', '23', '-pizzaSide', 'A',
-              '-startShiftAt', '4', '-shiftSeconds', '40',
+              '-startShiftAt', '4', '-shiftSeconds', '40', '-bossPassive', '-bossCatchAt', '11',
               '-quitAfter', '62', '-logFile', (Q $hostLog)) + $window
 $clientArgs = @('-autojoin', 'localhost', '-bot', 'circle-left', '-playername', (Q 'Client Bot'),
                 '-capture', (Q (Join-Path $out 'client')), '-buttonAt', '6', '-napAt', '8', '-napFor', '10',
                 '-pizzaAt', '20', '-pizzaSide', 'B',
                 '-leaveAfter', '52', '-quitAfter', '56', '-logFile', (Q $clientLog)) + $window
-$observerArgs = @('-autojoin', 'localhost', '-playername', (Q 'Observer Bot'), '-quitAfter', '54',
+$observerArgs = @('-autojoin', 'localhost', '-playername', (Q 'Observer Bot'), '-snitchAt', '12', '-quitAfter', '54',
                   '-logFile', (Q $observerLog)) + $window
 
 Write-Host 'Starting host bot...'
@@ -137,6 +140,9 @@ function Get-Status([string]$log) {
             T = [double]$h['t']; Connected = $h['connected'] -eq 'True'; Players = [int]$h['players']
             Owned = [int]$h['owned']; Cameras = [int]$h['cameras']; ServerClients = [int]$h['serverClients']
             Overlays = [int]$h['overlays']; FpRemote = [int]$h['fpRemote']; SelfHeadHidden = $h['selfHeadHidden'] -eq 'True'
+            Boss = $(if ($h['boss'] -match '^\(([-\d.]+),([-\d.]+),([-\d.]+)\)~(\w+)~([-\d.]+)$') {
+                         [pscustomobject]@{ Pos = [double[]]@([double]$Matches[1], [double]$Matches[2], [double]$Matches[3])
+                                            State = $Matches[4]; Suspicion = [double]$Matches[5] } } else { $null })
             Others = $others; Stations = $stations; Items = @(Get-Items $h['items'])
         }
     }
@@ -322,6 +328,52 @@ foreach ($k in $logs3.Keys) {
 }
 $same = ($res.Count -eq 3) -and (@($res.Values | Sort-Object -Unique).Count -eq 1)
 Check 'P3.5 Same results for all 3' ($same -and $res['host'] -eq 'A=15 M=13 winner=Accounts') "host [$($res['host'])] client [$($res['client'])] observer [$($res['observer'])]"
+
+# ---- Phase 4: the Boss over the network
+function Get-BossTravel($status) {
+    $pts = @($status | Where-Object { $_.Boss -ne $null } | ForEach-Object { , $_.Boss.Pos })
+    if ($pts.Count -lt 2) { return 0 }
+    $max = 0
+    foreach ($p in $pts) {
+        $dx = $p[0] - $pts[0][0]; $dz = $p[2] - $pts[0][2]
+        $d = [math]::Sqrt($dx * $dx + $dz * $dz)
+        if ($d -gt $max) { $max = $d }
+    }
+    return $max
+}
+$bossTravel = @{ host = Get-BossTravel $hs; client = Get-BossTravel $cs; observer = Get-BossTravel $os }
+$bossPatrols = @($hs + $cs + $os | Where-Object { $_.Boss -ne $null -and $_.Boss.State -eq 'Patrol' }).Count
+$allSawHimMove = ($bossTravel.Values | Where-Object { $_ -lt 5 }).Count -eq 0
+Check 'P4.1 Boss patrols, seen moving by all 3' ($allSawHimMove -and $bossPatrols -gt 0) ('travel host {0:F1} m, client {1:F1} m, observer {2:F1} m; {3} Patrol lines' -f $bossTravel['host'], $bossTravel['client'], $bossTravel['observer'], $bossPatrols)
+
+function Get-HourBoss([string]$log) {
+    $map = @{}
+    Select-String -Path $log -Pattern 'EVENT t=[\d.]+ hour (\d\d):00 .*boss=\(([-\d.]+),([-\d.]+),([-\d.]+)\)' | ForEach-Object {
+        $g = $_.Matches[0].Groups
+        $map[$g[1].Value] = [double[]]@([double]$g[2].Value, [double]$g[3].Value, [double]$g[4].Value)
+    }
+    return $map
+}
+$hb = Get-HourBoss $hostLog
+$worst = 0; $compared = 0
+foreach ($other in @((Get-HourBoss $clientLog), (Get-HourBoss $observerLog))) {
+    foreach ($hour in $hb.Keys) {
+        if (-not $other.ContainsKey($hour) -or $hour -eq '09') { continue }
+        $d = Get-Distance $hb[$hour] $other[$hour]
+        $compared++
+        if ($d -gt $worst) { $worst = $d }
+    }
+}
+Check 'P4.1 Boss in the same place on all 3 (each hour)' ($compared -ge 6 -and $worst -lt 2.0) ('{0} comparisons, worst {1:F2} m apart' -f $compared, $worst)
+
+$tipped = [bool](Select-String -Path $hostLog -SimpleMatch '[Boss] Accounts snitched on client')
+$heardTip = @($hostLog, $clientLog, $observerLog | Where-Object { Select-String -Path $_ -Pattern 'EVENT t=[\d.]+ announce Someone_from_Accounts_snitched' -Quiet }).Count
+Check 'P4.5 Snitch: a true tip sends the Boss, all 3 hear it' ($tipped -and $heardTip -eq 3) "host tip-off: $tipped, windows that heard it: $heardTip/3"
+
+$sawCatch = @($hostLog, $clientLog, $observerLog | Where-Object { Select-String -Path $_ -Pattern 'EVENT t=[\d.]+ caught Observer_Bot' -Quiet }).Count
+$catches = @(Select-String -Path $hostLog -SimpleMatch '[Boss] Caught').Count
+Check 'P4.3 "SEE ME IN MY OFFICE" reaches every client' ($sawCatch -eq 3) "windows that saw the observer caught: $sawCatch/3"
+Check 'P4 Passive Boss caught nobody else' ($catches -eq 1) "$catches catch(es) on the host (1 = the debug catch)"
 
 # ---- Leaving (3 players -> the client leaves -> host sees 2)
 $leftOk = [bool](Select-String -Path $hostLog -Pattern 'EVENT t=[\d.]+ player-left now 2')

@@ -120,6 +120,22 @@ namespace PaperPushers.Match
         }
     }
 
+    /// <summary>Getting caught by the Boss (PLAN P4.3; GDD §5.2).</summary>
+    public static class PenaltyRules
+    {
+        /// <summary>The task's value; something without one (contraband, forbidden zone) costs the default.</summary>
+        public static int PointsLost(int taskPoints, int defaultPoints) => taskPoints > 0 ? taskPoints : Math.Max(0, defaultPoints);
+
+        /// <summary>Scores never go below zero.</summary>
+        public static int Deduct(int score, int points) => Math.Max(0, score - Math.Max(0, points));
+
+        /// <summary>This warning sends them to the HR meeting ("SEE ME IN MY OFFICE"). Warnings then reset.</summary>
+        public static bool SendsToHr(int warningsAfterThisOne, int limit) => limit > 0 && warningsAfterThisOne >= limit;
+
+        /// <summary>Snitch / distract cooldowns: ready when the shift clock has passed the stored time.</summary>
+        public static bool Ready(float readyAtShiftSeconds, float nowShiftSeconds) => nowShiftSeconds >= readyAtShiftSeconds;
+    }
+
     /// <summary>
     /// Slacker List rules (PLAN P3.4): each team gets <c>size</c> task ids of its own plus shared contested ones;
     /// completed tasks are replaced; contested tasks can be completed once per rotation.

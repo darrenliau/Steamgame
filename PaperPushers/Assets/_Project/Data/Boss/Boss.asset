@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 95a8cefc043962345a3b61353aa148c8, type: 3}
+  m_Name: Boss
+  m_EditorClassIdentifier: PaperPushers.Runtime::PaperPushers.AI.BossProfile
+  patrolSpeed: 1.6
+  patrolSpeedAt5pm: 2.4
+  investigateSpeed: 2.4
+  tipSpeed: 3
+  chaseSpeed: 3.6
+  waypointDwell: 2.5
+  waypointDwellAt5pm: 1
+  arriveRadius: 0.6
+  visionAngle: 110
+  visionRange: 13
+  visionRangeAt5pm: 16
+  nearSense: 1.8
+  eyeHeight: 1.6
+  hearingRange: 22
+  wallAttenuation: 0.45
+  investigateThreshold: 0.08
+  noiseSuspicion: 0.6
+  noiseSuspicionCap: 0.9
+  suspicionGain: 0.9
+  suspicionGainAt5pm: 1.5
+  suspicionDecay: 0.12
+  investigateLookSeconds: 3
+  investigateTimeout: 25
+  catchRange: 1.6
+  evidenceGrace: 2
+  confrontTimeout: 15
+  lectureSeconds: 3.5
+  defaultPenaltyPoints: 5
+  warningsForHr: 3
+  hrSeconds: 25
+  immunitySeconds: 6
+  snitchCooldown: 90
+  distractCooldown: 60
+  distractSeconds: 12

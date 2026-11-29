@@ -38,6 +38,8 @@ namespace PaperPushers.Tasks
         public float Progress01 => _progress.Value;
         public int WorkerCount => _workers.Value;
         public bool IsBusy => _busy.Value;
+        /// <summary>The task started (or startable) here — the Boss checks if it's forbidden.</summary>
+        public TaskDefinition CurrentTaskDefinition => CurrentTask();
 
         /// <summary>The item players must carry to work here (from the task's first hands-on step at this kind of station).</summary>
         public ItemDefinition RequiredItem

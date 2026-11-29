@@ -232,31 +232,43 @@ Players and the Boss are stylised low-poly humans (GDD §9 updated) with animati
 
 ## Phase 4 — The Boss *(ARCHITECTURE step 7)*
 
-### P4.1 Navigation & patrol
+### P4.1 ✅ Navigation & patrol
 - **Depends:** P3.1
 - **Do:** add `com.unity.ai.navigation`; bake a NavMesh in the generator (`NavMeshSurface`); `AI/BossAI` host-only `NavMeshAgent` patrolling waypoints (generator places ~8 waypoints incl. every room); clients see the Boss via `NetworkTransform`. Greybox Boss = tall red capsule with a tie.
 - **Done when:** Boss patrols smoothly on all clients; never stuck on furniture.
+- **Status (2026-11-30):** ✅ The generator bakes a `NavMeshSurface` on `Office` (saved as `Scenes/Office_PaperclipCo_NavMesh.asset`). It replaces the stand-in with a networked `Boss`: the human Boss model, `NavMeshAgent`, server-authoritative `NetworkTransform`, capsule collider and `AI/BossAI`. He has 9 waypoints covering every room plus his desk. In the lobby/briefing he waits behind his desk; in the shift he patrols, pausing to look around at each stop. Tuning lives in `Data/Boss/Boss.asset` (`BossProfile`). `Phase4BossTests` checks he is on the NavMesh and walks his route. The Checkpoint 2 bot run checks all 3 windows see him move and that his position matches across windows at every hour (within 2 m; he moves up to 3 m/s and each window interpolates).
 
-### P4.2 Perception & noise
+### P4.2 ✅ Perception & noise
 - **Depends:** P4.1
 - **Do:** `AI/NoiseSystem` (host event bus: position, loudness, type, team); `AI/BossPerception`: vision cone (angle/range from `BossProfile` SO) + line-of-sight raycasts; hearing with distance falloff and wall attenuation; smell zones. "Suspicious" = doing a forbidden task, holding contraband, or in a forbidden zone — and not Looking Busy.
 - **Done when:** debug gizmos show the cone; snoring/microwave noise are heard at expected ranges.
 - **Tests:** cone/falloff maths as pure functions.
+- **Status (2026-11-30):** ✅ The maths lives in `AI/BossRules` as pure functions (`BossTests`, edit mode): the vision cone (horizontal angle; anyone within 1.8 m is noticed), visibility by distance, hearing falloff with wall attenuation, the suspicious rule, and escalation. `AI/BossPerception` evaluates every player (forbidden task held at a station, contraband in hand, inside a `ForbiddenZone` = the Boss office, not Looking Busy) and checks line of sight; players and items don't block his view. Walls between him and a noise are counted with an ear-height raycast. Snoring in the closet isn't heard from the meeting room; a crash ~10 m away in the open is. Smell zones (Microwave Fish) emit Smell noise through the same bus. The vision cone is drawn as an editor gizmo on the Boss.
 
-### P4.3 Suspicion, states & catching
+### P4.3 ✅ Suspicion, states & catching
 - **Depends:** P4.2, P3.3
 - **Do:** suspicion meter (synced, shown above his head); states Patrol / Investigate / Confront / Lecture / Distracted (ARCHITECTURE §6.4). On catch: `Match/PenaltySystem` deducts points (task value), +1 warning, resets the task; 3 warnings → HR timeout (teleport to HR room, controls locked 20–30 s). Escalation: faster & more frequent checks towards 17:00.
 - **Done when:** getting caught is clear, fair and funny on every client (exclamation mark, "SEE ME IN MY OFFICE" banner).
+- **Status (2026-11-30):** ✅ `AI/BossBrain` is a pure C# state machine (Idle / Patrol / Investigate / Confront / Lecture / Distracted), unit-tested transition by transition.
+  - **Suspicion:** the meter fills faster up close and towards 17:00, and drains when nothing is seen. Noise alone can't push it past 0.9, so he must *see* you to confront you.
+  - **Confront:** he chases at 3.6 m/s, so a sprinting player (6.5 m/s) can get away. Stopping within 2 s of him reaching you still gets you caught. He gives up after 15 s.
+  - **Catch:** `Match/PenaltySystem` deducts the task's points (5 for contraband or the forbidden zone; never below 0), adds a team warning and a personal warning (`Player/PlayerDiscipline`), cancels the half-finished task (`TaskSystem.ServerCancel`) and confiscates contraband. You're frozen for the 3.5 s lecture, then immune for 6 s.
+  - **HR meeting:** the third warning teleports you (TargetRpc) to the HR spot in his office for 25 s; warnings then reset.
+  - **Shown to everyone:** synced state/suspicion drives "?" / "!" / "!!" and the meter over his head (`UI/BossOverheadView`), the lecture pose and the point. `UI/BossAlertsHud` shows the "SEE ME IN MY OFFICE, NAME!" banner on every client, plus your warnings and the HR countdown.
+  - **Awards:** catches feed Most Wanted, and sightings break Ghost.
+  - **Tests:** `Phase4BossTests` covers the contraband catch, nap catch (nap reset, −10), and HR. In the bot run, a debug catch shows the banner in all 3 windows. The bot runs keep the Boss passive (`-bossPassive`) so the scripted timelines hold; the Dev Menu has a host toggle "Boss catches slackers".
 
-### P4.4 Look Busy
+### P4.4 ✅ Look Busy
 - **Depends:** P4.3
 - **Do:** hold `F` near a desk/PC: fake-typing pose, can't move or do tasks, Boss ignores you.
 - **Done when:** Boss ignores busy players and catches the same player when they stop.
+- **Status (2026-11-30):** ✅ `Player/LookBusy` works at any `LookBusySpot` (the 10 open-plan desks and the meeting table) with empty hands. Hold F to fake-type (new `PoseType.LookingBusy`). You can't move or interact; the host stops it if you get frozen, pick something up or leave the desk. The HUD shows "Hold [F] Look Busy". `Phase4BossTests`: he spots the fish and confronts, you drop it and look busy, he walks off; you stop and pick the fish up again, and he catches you.
 
-### P4.5 Snitch & Distract
+### P4.5 ✅ Snitch & Distract
 - **Depends:** P4.3
 - **Do:** **Snitch** via office phones (sends Boss to a location; long cooldown; if nobody is slacking there the snitching team gets a warning). **Distract** via fire alarm / ringing the Boss's phone (Boss goes to Distracted state).
 - **Done when:** both work over the network and respect cooldowns. 👤 Ask for a playtest verdict on snitching (GDD open question).
+- **Status (2026-11-30):** ✅ `Interaction/SnitchPhone` (one on a desk in each team area): if a rival is slacking right now, the Boss hurries to the nearest one (tip → Investigate); otherwise it's a false tip and your team plus you get a warning. There's a 90 s per-team cooldown (synced). `Interaction/BossDistractor`: the fire alarm by the copier sends him to the entrance for 12 s; the reception phone rings him back to his desk. While distracted he ignores sights, sounds and tips. Shared 60 s cooldown. Tests: fire alarm, cooldowns and false tip in `Phase4BossTests`. In the bot run the observer snitches on the napping client, the host logs the tip-off, and all 3 windows get the announcement. 👤 Still to do: a playtest verdict on snitching.
 
 ---
 
@@ -407,3 +419,4 @@ Record choices made during implementation (date — decision — why).
 - 2026-11-29 — **First-person body (human request):** add CS-style viewmodel hands + full-body awareness (legs when looking down) as P7.3b, before the playtests.
 - 2026-11-29 — Build order change (human): **do P7.3b (first-person body) next, before Phase 4.** Not started yet; design notes are in the P7.3b task (head bone collapsed for the owner + eye-following camera for legs/body; arms-only viewmodel copy on a `FirstPersonArms` layer drawn by an overlay camera; carried item moves to the viewmodel hands for its carrier).
 - 2026-11-30 — P7.3b done (see its status). Next: **Phase 4 (the Boss)**; Checkpoint 3 (two-PC Steam test) still deferred to the end by the human.
+- 2026-11-30 — **Phase 4 (the Boss) done** (P4.1–P4.5, see statuses). Snitch rule as built: a true tip needs a rival slacking *right now* (he goes to the nearest one); otherwise your team and you get the warning. Bot runs keep the Boss passive. Next: **Phase 5 (proximity voice)** / Phase 6; Checkpoint 3 (two-PC Steam test) still deferred to the end by the human.

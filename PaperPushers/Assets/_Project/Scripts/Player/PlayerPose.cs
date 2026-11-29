@@ -21,6 +21,8 @@ namespace PaperPushers.Player
         Sitting = 4,
         /// <summary>Standing and talking with gestures (Boss lectures, gossip).</summary>
         Talking = 5,
+        /// <summary>Fake-typing at a desk (Look Busy, P4.4): the Boss ignores you.</summary>
+        LookingBusy = 6,
     }
 
     /// <summary>

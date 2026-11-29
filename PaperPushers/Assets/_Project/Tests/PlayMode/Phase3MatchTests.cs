@@ -40,11 +40,13 @@ namespace PaperPushers.Tests
             _keyboard.MakeCurrent();
             _mouse.MakeCurrent();
             TaskStation.LocalTaskCompleted += OnToast;
+            AI.BossAI.DefaultPassive = true; // this test is about scoring; the Boss is Phase4BossTests
         }
 
         public override void TearDown()
         {
             TaskStation.LocalTaskCompleted -= OnToast;
+            AI.BossAI.DefaultPassive = false;
             if (MatchController.Instance != null)
                 MatchController.Instance.HourChanged -= OnHour;
             if (_recorder != null)

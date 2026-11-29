@@ -101,6 +101,7 @@ namespace PaperPushers.EditorTools
             PoseState(sm, loco, "Kneeling", "Fixing_Kneeling", PoseType.Kneeling, 8);
             PoseState(sm, loco, "Sitting", "Sitting_Idle_Loop", PoseType.Sitting, 9);
             PoseState(sm, loco, "Talking", "Idle_Talking_Loop", PoseType.Talking, 10);
+            PoseState(sm, loco, "LookingBusy", "Interact", PoseType.LookingBusy, 11); // fake-typing (P4.4)
 
             AddCarryLayer(c);
 

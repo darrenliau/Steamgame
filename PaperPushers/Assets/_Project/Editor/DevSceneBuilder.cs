@@ -109,6 +109,7 @@ namespace PaperPushers.EditorTools
                 EditorUtility.DisplayProgressBar("Paper Pushers", "Creating materials…", 0.2f);
                 CreateMaterials();
                 _powerNap = EnsurePowerNapTask();
+                _bossProfile = EnsureBossProfile();
 
                 EditorUtility.DisplayProgressBar("Paper Pushers", "Building character animation…", 0.3f);
                 _humanController = CharacterRigBuilder.BuildController();
@@ -292,6 +293,10 @@ namespace PaperPushers.EditorTools
             CarrySystem carry = root.AddComponent<CarrySystem>();
             SetProperty(carry, "handSocket", p => p.objectReferenceValue = handSocket);
 
+            // P4.3/P4.4: warnings, lecture / HR freeze, Look Busy.
+            root.AddComponent<PlayerDiscipline>();
+            root.AddComponent<LookBusy>();
+
             // P7.3b: first-person body — arms-only viewmodel under the camera + head hiding / eye camera.
             int armsLayer = CharacterRigBuilder.EnsureArmsLayer();
             CharacterRigBuilder.ViewmodelResult vm = CharacterRigBuilder.BuildViewmodel(cam, _humanController, armsLayer);
@@ -328,9 +333,11 @@ namespace PaperPushers.EditorTools
 
             BuildOffice();
             BuildInteractables();
-            BuildBossStandIn();
+            BuildBossProps();
             Transform[] spawns = BuildSpawnPoints();
             BuildNetworking(playerPrefab, spawns);
+            BakeNavMesh(); // before the Boss exists, so he doesn't carve a hole where he stands
+            BuildBoss();
             BuildMatch();
             BuildHomeZones();
             BuildHud();
@@ -396,7 +403,8 @@ namespace PaperPushers.EditorTools
                 for (int c = 0; c < 5; c++)
                 {
                     float x = -12f + c * 4f;
-                    Box($"Desk_{r}_{c}", desks, new Vector3(x, 0.375f, rows[r]), new Vector3(1.6f, 0.75f, 0.8f), "Desk");
+                    Box($"Desk_{r}_{c}", desks, new Vector3(x, 0.375f, rows[r]), new Vector3(1.6f, 0.75f, 0.8f), "Desk")
+                        .AddComponent<LookBusySpot>(); // P4.4: fake-type here
                     Box($"Monitor_{r}_{c}", desks, new Vector3(x, 0.95f, rows[r] + 0.2f), new Vector3(0.6f, 0.4f, 0.05f), "Tech");
                 }
             }
@@ -407,7 +415,7 @@ namespace PaperPushers.EditorTools
             WallAlongX(meeting, 5f, 14f, 20f);
             WallAlongZ(meeting, 8f, 5f, 15f);
             Box("Carpet", meeting, new Vector3(14f, 0.01f, 10f), new Vector3(11.6f, 0.02f, 9.6f), "Carpet", keepCollider: false);
-            Box("MeetingTable", meeting, new Vector3(14f, 0.375f, 10f), new Vector3(4f, 0.75f, 2f), "Desk");
+            Box("MeetingTable", meeting, new Vector3(14f, 0.375f, 10f), new Vector3(4f, 0.75f, 2f), "Desk").AddComponent<LookBusySpot>();
             Box("Projector", meeting, new Vector3(19.7f, 1.6f, 10f), new Vector3(0.1f, 1.5f, 2.5f), "Tech");
             Sign(meeting, "MEETING ROOM", new Vector3(13f, 3.3f, 5f));
 
@@ -546,41 +554,6 @@ namespace PaperPushers.EditorTools
             BuildItemStations(parent);
         }
 
-        /// <summary>
-        /// TEMPORARY (until P4.1's networked BossAI): the Boss walks a route from his office into the open plan,
-        /// lecturing and pointing at stops. Not networked or collidable.
-        /// </summary>
-        private static void BuildBossStandIn()
-        {
-            var boss = new GameObject("Boss (stand-in)");
-            boss.transform.SetPositionAndRotation(new Vector3(-16.5f, 0f, 9.5f), Quaternion.Euler(0f, 180f, 0f));
-            CharacterRigBuilder.Result human = CharacterRigBuilder.BuildHumanVisual(boss.transform, _bossController, boss: true);
-            BossStandIn standIn = boss.AddComponent<BossStandIn>();
-            SetProperty(standIn, "characterAnimator", p => p.objectReferenceValue = human.Animator);
-            SetProperty(standIn, "appearance", p => p.objectReferenceValue = human.Appearance);
-
-            var stops = new (Vector3 pos, BossStandIn.StopAction action, float seconds)[]
-            {
-                (new Vector3(-16.5f, 0f, 9.5f), BossStandIn.StopAction.Talk, 4f),   // on the phone at his desk
-                (new Vector3(-13f, 0f, 8.5f), BossStandIn.StopAction.Idle, 0.5f),
-                (new Vector3(-13f, 0f, 3.5f), BossStandIn.StopAction.Point, 2f),    // "YOU. My office."
-                (new Vector3(-6f, 0f, 3f), BossStandIn.StopAction.Talk, 4f),        // lecturing the open plan
-                (new Vector3(-13f, 0f, 3.5f), BossStandIn.StopAction.Idle, 0.5f),
-                (new Vector3(-13f, 0f, 8.5f), BossStandIn.StopAction.Idle, 0.5f),
-            };
-            SetProperty(standIn, "route", p =>
-            {
-                p.arraySize = stops.Length;
-                for (int i = 0; i < stops.Length; i++)
-                {
-                    SerializedProperty e = p.GetArrayElementAtIndex(i);
-                    e.FindPropertyRelative("position").vector3Value = stops[i].pos;
-                    e.FindPropertyRelative("action").enumValueIndex = (int)stops[i].action;
-                    e.FindPropertyRelative("seconds").floatValue = stops[i].seconds;
-                }
-            });
-        }
-
         /// <summary>Where bots/tests stand to use something (child named "StandPoint", facing it).</summary>
         private static void StandPoint(Transform target, Vector3 worldPosition, float yaw)
         {
@@ -645,6 +618,7 @@ namespace PaperPushers.EditorTools
             SetProperty(view, "progressRing", p => p.objectReferenceValue = ring);
             SetProperty(view, "toastText", p => p.objectReferenceValue = toast);
             BuildMatchHud(hud.transform);
+            BuildBossHud(hud.transform);
             foreach (Transform t in hud.GetComponentsInChildren<Transform>(true))
                 t.gameObject.layer = 5; // UI: drawn by whichever camera the HUD is assigned to (overlay when hands show)
         }

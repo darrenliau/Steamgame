@@ -42,6 +42,8 @@ namespace PaperPushers.Player
 
         private CharacterController _controller;
         private Interaction.CarrySystem _carry;
+        private PlayerDiscipline _discipline;
+        private LookBusy _lookBusy;
         private GameObject _sceneCamera;
         private float _verticalVelocity;
         private float _pitch;
@@ -51,6 +53,8 @@ namespace PaperPushers.Player
         {
             _controller = GetComponent<CharacterController>();
             _carry = GetComponent<Interaction.CarrySystem>();
+            _discipline = GetComponent<PlayerDiscipline>();
+            _lookBusy = GetComponent<LookBusy>();
             // Every copy of the player starts with its camera off; only the owner enables theirs.
             if (playerCamera != null)
                 playerCamera.gameObject.SetActive(false);
@@ -158,7 +162,9 @@ namespace PaperPushers.Player
         private void HandleMovement()
         {
             // Movement keys still work with a free cursor so you can walk while a menu is open.
-            Vector2 input = PlayerInputReader.Move;
+            // Frozen while lectured / in HR, or while Looking Busy (P4.3/P4.4).
+            bool frozen = (_discipline != null && _discipline.Locked) || (_lookBusy != null && (_lookBusy.Holding || _lookBusy.Active));
+            Vector2 input = frozen ? Vector2.zero : PlayerInputReader.Move;
             Interaction.CarrySystem carry = _carry;
             bool sprint = PlayerInputReader.Sprint && (carry == null || carry.CanSprint);
             float speed = (sprint ? sprintSpeed : walkSpeed) * (carry != null ? carry.SpeedMultiplier : 1f);
@@ -168,7 +174,7 @@ namespace PaperPushers.Player
             {
                 if (_verticalVelocity < 0f)
                     _verticalVelocity = -2f; // keeps the controller snapped to the ground
-                if (PlayerInputReader.JumpPressed)
+                if (PlayerInputReader.JumpPressed && !frozen)
                     _verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
             }
 

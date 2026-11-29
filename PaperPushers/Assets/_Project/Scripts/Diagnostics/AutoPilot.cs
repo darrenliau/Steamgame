@@ -22,6 +22,9 @@ namespace PaperPushers.Diagnostics
     ///   -buttonAt &lt;seconds&gt;        go to the Test Button and press E once
     ///   -napAt &lt;seconds&gt;           go to the closet nap spot and hold E (third-person view) …
     ///   -napFor &lt;seconds&gt;          … for this long (default 10)
+    ///   -snitchAt &lt;seconds&gt;        go to your team's office phone and snitch (P4.5)
+    ///   -bossCatchAt &lt;seconds&gt;     host: the Boss "catches" the last player to join (network check of the catch broadcast)
+    ///   -bossPassive                host: the Boss patrols and notices, but never catches (keeps scripted timelines intact)
     ///   -leaveAfter &lt;seconds&gt;      Leave the game this long after start
     ///   -quitAfter &lt;seconds&gt;       quit the app this long after start
     /// Prints "[AutoPilot] STATUS ..." once a second, and "[AutoPilot] EVENT ..." on milestones.
@@ -36,7 +39,7 @@ namespace PaperPushers.Diagnostics
         private const float AimDownDegrees = 32f;
 
         private enum Role { Host, Client }
-        private enum Script { None, Button, Nap, Fish, Pizza }
+        private enum Script { None, Button, Nap, Fish, Pizza, Snitch }
 
         private Role _role;
         private string _address;
@@ -80,6 +83,10 @@ namespace PaperPushers.Diagnostics
         private int _lastPlayerCount;
         private float _startShiftAt;
         private bool _shiftStarted;
+        private float _snitchAt;
+        private bool _snitchDone;
+        private float _bossCatchAt;
+        private bool _bossCatchDone;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -109,15 +116,34 @@ namespace PaperPushers.Diagnostics
             _pizzaAt = LaunchArgs.GetFloat("-pizzaAt", -1f);
             _pizzaSide = (LaunchArgs.Get("-pizzaSide") ?? "A").ToUpperInvariant();
             _startShiftAt = LaunchArgs.GetFloat("-startShiftAt", -1f);
+            _snitchAt = LaunchArgs.GetFloat("-snitchAt", -1f);
+            _bossCatchAt = LaunchArgs.GetFloat("-bossCatchAt", -1f);
 
             string capture = LaunchArgs.Get("-capture");
             if (!string.IsNullOrEmpty(capture))
                 _recorder = FrameRecorder.Create(capture, FrameRecorder.CaptureSource.Screen, Screen.width, Screen.height, 15f);
 
-            if (_turnSign != 0 || _buttonAt >= 0f || _napAt >= 0f || _fishAt >= 0f || _pizzaAt >= 0f)
+            if (_turnSign != 0 || _buttonAt >= 0f || _napAt >= 0f || _fishAt >= 0f || _pizzaAt >= 0f || _snitchAt >= 0f)
                 PlayerInputReader.Override = this;
 
             TaskStation.LocalTaskCompleted += OnLocalTaskCompleted;
+            AI.BossAI.Announced += OnAnnounced;
+            Match.PenaltySystem.Caught += OnCaught;
+            Match.PenaltySystem.Announced += OnAnnounced;
+        }
+
+        // P4: what every window hears about the Boss.
+        private void OnAnnounced(string text) => LogEvent($"announce {text.Replace(' ', '_')}");
+
+        private void OnCaught(Match.CatchReport r) =>
+            LogEvent($"caught {r.Name.Replace(' ', '_')} reason={r.Reason.Replace(' ', '_')} warning={r.Warnings}/{r.WarningsForHr} hr={r.SentToHr}");
+
+        /// <summary>" boss=(x,y,z)~Patrol~0.25" (position, state, suspicion) as this window sees him.</summary>
+        private static string BossStatus()
+        {
+            AI.BossAI boss = AI.BossAI.Instance;
+            return boss == null ? string.Empty : string.Format(CultureInfo.InvariantCulture, " boss={0}~{1}~{2:F2}",
+                Vec(boss.transform.position), boss.State, boss.Suspicion);
         }
 
         private IEnumerator Start()
@@ -203,6 +229,17 @@ namespace PaperPushers.Diagnostics
                 LogEvent($"start-shift ok={_shiftStarted}");
             }
 
+            if (_bossCatchAt >= 0f && !_bossCatchDone && t >= _bossCatchAt && _role == Role.Host && Match.PenaltySystem.Instance != null)
+            {
+                _bossCatchDone = true;
+                PlayerController victim = players.Where(p => !p.IsOwner).OrderByDescending(p => p.OwnerId).FirstOrDefault();
+                if (victim != null)
+                {
+                    LogEvent($"debug-catch client {victim.OwnerId}");
+                    Match.PenaltySystem.Instance.ServerCatch(victim, "a debug catch", null);
+                }
+            }
+
             if (self != null && !_left)
                 RunScript(t, self);
 
@@ -248,6 +285,9 @@ namespace PaperPushers.Diagnostics
         private void OnDestroy()
         {
             TaskStation.LocalTaskCompleted -= OnLocalTaskCompleted;
+            AI.BossAI.Announced -= OnAnnounced;
+            Match.PenaltySystem.Caught -= OnCaught;
+            Match.PenaltySystem.Announced -= OnAnnounced;
             if (TaskSystem.Instance != null)
                 TaskSystem.Instance.TaskCompleted -= OnServerTaskCompleted;
             if (ReferenceEquals(PlayerInputReader.Override, this))
@@ -269,6 +309,23 @@ namespace PaperPushers.Diagnostics
                         BeginScript(Script.Fish, self, FindSpawnerStandPoint("Fish", "StandPoint"));
                     else if (_pizzaAt >= 0f && !_pizzaDone && t >= _pizzaAt)
                         BeginScript(Script.Pizza, self, FindSpawnerStandPoint("Pizza Box", "StandPoint" + _pizzaSide));
+                    else if (_snitchAt >= 0f && !_snitchDone && t >= _snitchAt)
+                    {
+                        BeginScript(Script.Snitch, self, FindPhoneStandPoint());
+                        _pitchTarget = 45f; // the phone sits low on the desk
+                    }
+                    break;
+
+                case Script.Snitch:
+                    float sinceSnitch = Time.time - _scriptStarted;
+                    if (sinceSnitch > 1.0f && sinceSnitch < 1.1f && !_snitchDone)
+                    {
+                        _pressThisFrame = true;
+                        _snitchDone = true;
+                        LogEvent("pressed-phone");
+                    }
+                    if (sinceSnitch > 2f)
+                        EndScript();
                     break;
 
                 case Script.Fish:
@@ -336,13 +393,13 @@ namespace PaperPushers.Diagnostics
 
                 case Script.Button:
                     float sinceButton = Time.time - _scriptStarted;
-                    if (sinceButton > 0.5f && sinceButton < 0.6f && !_buttonDone)
+                    if (sinceButton > 1.0f && sinceButton < 1.1f && !_buttonDone)
                     {
                         _pressThisFrame = true;
                         _buttonDone = true;
                         LogEvent("pressed-button");
                     }
-                    if (sinceButton > 1.5f)
+                    if (sinceButton > 2f)
                         EndScript();
                     break;
 
@@ -370,6 +427,7 @@ namespace PaperPushers.Diagnostics
                 if (script == Script.Button) _buttonDone = true;
                 else if (script == Script.Nap) _napDone = true;
                 else if (script == Script.Fish) _fishDone = true;
+                else if (script == Script.Snitch) _snitchDone = true;
                 else _pizzaDone = true;
                 return;
             }
@@ -424,6 +482,21 @@ namespace PaperPushers.Diagnostics
             return null;
         }
 
+        /// <summary>The office phone on your team's side (Phone_Accounts / Phone_Marketing).</summary>
+        private static Transform FindPhoneStandPoint()
+        {
+            int me = FishNet.InstanceFinder.ClientManager?.Connection?.ClientId ?? -1;
+            string team = Match.TeamManager.Instance != null ? Match.TeamManager.NameOf(Match.TeamManager.Instance.TeamOf(me)) : "";
+            Interaction.SnitchPhone fallback = null;
+            foreach (Interaction.SnitchPhone phone in Object.FindObjectsByType<Interaction.SnitchPhone>())
+            {
+                fallback ??= phone;
+                if (phone.name.EndsWith(team))
+                    return phone.transform.Find("StandPoint");
+            }
+            return fallback != null ? fallback.transform.Find("StandPoint") : null;
+        }
+
         private static Transform FindNapStandPoint()
         {
             foreach (TaskStation s in Object.FindObjectsByType<TaskStation>())
@@ -468,6 +541,7 @@ namespace PaperPushers.Diagnostics
         public bool InteractHeld => _holdInteract;
         public bool InteractPressed => _pressThisFrame;
         public bool DropPressed => _dropThisFrame;
+        public bool LookBusyHeld => false;
 
         // ------------------------------------------------------------------ reporting
 
@@ -559,6 +633,7 @@ namespace PaperPushers.Diagnostics
                 button != null ? button.Uses : -1,
                 self != null ? Vec(self.transform.position) : "-", others, stations, ItemsStatus())
                 + string.Format(CultureInfo.InvariantCulture, " overlays={0} fpRemote={1} selfHeadHidden={2}", overlays, fpRemote, selfHeadHidden)
+                + BossStatus()
                 + MatchStatus());
         }
 
@@ -581,7 +656,8 @@ namespace PaperPushers.Diagnostics
                 if (phase == Match.MatchPhase.Briefing)
                     _shotBriefingAt = Time.time + 1f;
             };
-            m.HourChanged += hour => LogEvent($"hour {hour:00}:00 utc={System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}");
+            m.HourChanged += hour => LogEvent($"hour {hour:00}:00 utc={System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}" +
+                                              (AI.BossAI.Instance != null ? $" boss={Vec(AI.BossAI.Instance.transform.position)}" : ""));
         }
 
         private float _shotBriefingAt = -1f;

@@ -71,9 +71,20 @@ namespace PaperPushers.Interaction
 
         // ------------------------------------------------------------------ owner
 
+        /// <summary>Frozen by the Boss or Looking Busy: hands off everything (P4.3/P4.4).</summary>
+        public bool Restrained
+        {
+            get
+            {
+                var discipline = GetComponent<PlayerDiscipline>();
+                var busy = GetComponent<LookBusy>();
+                return (discipline != null && discipline.Locked) || (busy != null && (busy.Active || busy.Holding));
+            }
+        }
+
         private void OwnerUpdate()
         {
-            IInteractable target = FindFocus();
+            IInteractable target = Restrained ? null : FindFocus();
             if (!ReferenceEquals(target, Focus))
             {
                 if (IsHolding)
@@ -226,6 +237,13 @@ namespace PaperPushers.Interaction
             if (interactable == null)
             {
                 reason = $"{target.name} isn't interactable";
+                return false;
+            }
+            var discipline = GetComponent<PlayerDiscipline>();
+            var busy = GetComponent<LookBusy>();
+            if ((discipline != null && discipline.Locked) || (busy != null && busy.Active))
+            {
+                reason = discipline != null && discipline.Locked ? "frozen by the Boss" : "looking busy";
                 return false;
             }
 

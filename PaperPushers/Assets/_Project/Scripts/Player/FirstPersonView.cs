@@ -171,7 +171,7 @@ namespace PaperPushers.Player
             }
 
             PoseType pose = GetComponent<PlayerPose>() != null ? GetComponent<PlayerPose>().Pose : PoseType.Normal;
-            bool armsFit = pose == PoseType.Normal || pose == PoseType.Working;
+            bool armsFit = pose == PoseType.Normal || pose == PoseType.Working || pose == PoseType.LookingBusy;
             SetViewmodel(firstPerson && ShowHands && armsFit);
             if (ViewmodelActive)
                 UpdateViewmodel();

@@ -54,6 +54,17 @@ namespace PaperPushers.Match
             Debug.Log($"[Score] {TeamManager.NameOf(team)} +{points} → {Score(team)}");
         }
 
+        /// <summary>Host: the Boss caught one of this team's players (P4.3). Never below zero. Returns the points actually lost.</summary>
+        public int ServerDeduct(TeamId team, int points)
+        {
+            if (team == TeamId.None || points <= 0)
+                return 0;
+            int before = Score(team);
+            _scores[team] = PenaltyRules.Deduct(before, points);
+            Debug.Log($"[Score] {TeamManager.NameOf(team)} -{before - Score(team)} → {Score(team)}");
+            return before - Score(team);
+        }
+
         /// <summary>Host: a warning for a team (Boss, P4.3).</summary>
         public void ServerWarn(TeamId team) => _warnings[team] = Warnings(team) + 1;
 

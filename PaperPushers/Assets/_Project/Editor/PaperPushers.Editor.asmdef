@@ -8,7 +8,8 @@
         "com.rlabrecque.steamworks.net",
         "FishySteamworks",
         "Unity.InputSystem",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "Unity.AI.Navigation"
     ],
     "includePlatforms": [
         "Editor"

@@ -169,6 +169,15 @@ namespace PaperPushers.Networking
             if (teams != null && match.Phase == Match.MatchPhase.Lobby && GUILayout.Button("Switch Team"))
                 teams.RequestSwitch();
 
+            // P4: the host can make the Boss harmless for practice.
+            AI.BossAI boss = AI.BossAI.Instance;
+            if (conn.IsServerRunning && boss != null)
+            {
+                bool catches = GUILayout.Toggle(!boss.Passive, " Boss catches slackers");
+                if (catches == boss.Passive)
+                    boss.Passive = !catches;
+            }
+
             // P7.3b view settings (moves to the real settings screen in P7.2).
             GUILayout.Space(6);
             bool hands = GUILayout.Toggle(Player.FirstPersonView.ShowHands, " Show hands (first person)");

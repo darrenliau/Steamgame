@@ -11,7 +11,7 @@ namespace PaperPushers.Tests
 {
     /// <summary>
     /// Visual check of the human characters (no networking): a lineup of workers doing different actions
-    /// and the Boss stand-in on his route. Asserts the Animator reaches the right state for each action and
+    /// and the Boss lecturing and pointing. Asserts the Animator reaches the right state for each action and
     /// records TestResults/Captures/Characters (screenshots + video) for a human to look at.
     /// </summary>
     public class CharacterLookTests
@@ -109,45 +109,40 @@ namespace PaperPushers.Tests
             yield return Frames(30);
             _recorder.Shot("04-sitting-and-talking");
 
-            // ---- The Boss: follow him with the camera through patrol / lecture / point.
-            BossStandIn boss = Object.FindAnyObjectByType<BossStandIn>();
-            Assert.That(boss, Is.Not.Null, "dev scene should have the Boss stand-in");
+            // ---- The Boss: human, in his dark suit, lectures and points. (His patrol is networked: Phase4BossTests.)
+            BossAI boss = Object.FindAnyObjectByType<BossAI>(FindObjectsInactive.Include);
+            Assert.That(boss, Is.Not.Null, "dev scene should have the Boss");
+            boss.gameObject.SetActive(true); // not networked here: FishNet may leave scene objects off until spawned
             Animator bossAnim = boss.GetComponentInChildren<Animator>();
-            bool sawPatrol = false, sawLecture = false, sawPoint = false;
-            for (int f = 0; f < 30 * 30 && !(sawPatrol && sawLecture && sawPoint); f++)
-            {
-                Vector3 b = boss.transform.position;
-                camGo.transform.position = b + boss.transform.forward * 3.2f + Vector3.up * 1.7f + boss.transform.right * 0.8f;
-                camGo.transform.LookAt(b + Vector3.up * 1.2f);
-                string state = State(bossAnim);
-                if (!sawPatrol && boss.Activity == "Patrolling" && state == "Locomotion" && f > 20)
-                {
-                    sawPatrol = true;
-                    _recorder.Shot("05-boss-patrolling");
-                }
-                if (!sawLecture && state == "Talking")
-                {
-                    sawLecture = true;
-                    yield return Frames(15);
-                    _recorder.Shot("06-boss-lecturing");
-                }
-                if (!sawPoint && state == "Point")
-                {
-                    sawPoint = true;
-                    yield return Frames(6);
-                    _recorder.Shot("07-boss-pointing");
-                }
+            CharacterAnimator bossBody = boss.GetComponentInChildren<CharacterAnimator>();
+            Assert.That(bossAnim, Is.Not.Null);
+            Vector3 b = boss.transform.position;
+            camGo.transform.position = b + boss.transform.forward * 3.2f + Vector3.up * 1.7f + boss.transform.right * 0.8f;
+            camGo.transform.LookAt(b + Vector3.up * 1.2f);
+            yield return Frames(10);
+            _recorder.Shot("05-boss-at-his-desk");
+
+            bossBody.SetPose(PoseType.Talking);
+            for (int f = 0; f < 60 && State(bossAnim) != "Talking"; f++)
                 yield return null;
-            }
-            Assert.That(sawPatrol, Is.True, "Boss should walk his route");
-            Assert.That(sawLecture, Is.True, "Boss should stop and lecture");
-            Assert.That(sawPoint, Is.True, "Boss should point");
+            Assert.That(State(bossAnim), Is.EqualTo("Talking"), "Boss lectures");
+            yield return Frames(15);
+            _recorder.Shot("06-boss-lecturing");
+
+            bossBody.SetPose(PoseType.Normal);
+            yield return Frames(15);
+            bossBody.PlayPoint();
+            for (int f = 0; f < 60 && State(bossAnim) != "Point"; f++)
+                yield return null;
+            Assert.That(State(bossAnim), Is.EqualTo("Point"), "Boss points: SEE ME IN MY OFFICE");
+            yield return Frames(6);
+            _recorder.Shot("07-boss-pointing");
         }
 
         internal static string State(Animator a)
         {
             AnimatorStateInfo info = a.GetCurrentAnimatorStateInfo(0);
-            foreach (string s in new[] { "Locomotion", "Airborne", "Land", "Nap", "Working", "Kneeling", "Sitting", "Talking", "Interact", "Celebrate", "Point" })
+            foreach (string s in new[] { "Locomotion", "Airborne", "Land", "Nap", "Working", "Kneeling", "Sitting", "Talking", "LookingBusy", "Interact", "Celebrate", "Point" })
             {
                 if (info.IsName(s))
                     return s;
