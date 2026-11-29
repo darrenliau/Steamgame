@@ -42,6 +42,9 @@ namespace PaperPushers.Tasks
         /// <summary>Raised on the client whose player completed a task here: (task name, points).</summary>
         public static event Action<string, int> LocalTaskCompleted;
 
+        /// <summary>Raised on every client for each player who just completed a task (animation listens).</summary>
+        public static event Action<GameObject> Celebrated;
+
         private void Awake()
         {
             _taskName.OnChange += (_, __, ___) => DisplayChanged?.Invoke();
@@ -138,9 +141,19 @@ namespace PaperPushers.Tasks
 
             foreach (int clientId in task.Contributors)
             {
-                if (NetworkManager.ServerManager.Clients.TryGetValue(clientId, out NetworkConnection conn))
-                    RpcTaskCompleted(conn, task.Definition.DisplayName, task.Definition.Points);
+                if (!NetworkManager.ServerManager.Clients.TryGetValue(clientId, out NetworkConnection conn))
+                    continue;
+                RpcTaskCompleted(conn, task.Definition.DisplayName, task.Definition.Points);
+                if (conn.FirstObject != null)
+                    RpcCelebrate(conn.FirstObject);
             }
+        }
+
+        [ObserversRpc]
+        private void RpcCelebrate(NetworkObject player)
+        {
+            if (player != null)
+                Celebrated?.Invoke(player.gameObject);
         }
 
         [TargetRpc]

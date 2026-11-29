@@ -93,11 +93,19 @@ namespace PaperPushers.Player
 
         private void ApplyTint()
         {
-            if (tintedRenderers.Length == 0)
-                return;
-
             int id = Mathf.Max(0, Owner.ClientId);
             Color colour = Palette[id % Palette.Length];
+
+            // Human characters: shirt colour + body/skin/hair chosen from the client id.
+            CharacterAppearance look = GetComponentInChildren<CharacterAppearance>(true);
+            if (look != null)
+            {
+                look.Apply(id, colour);
+                return;
+            }
+
+            if (tintedRenderers.Length == 0)
+                return;
 
             _block ??= new MaterialPropertyBlock();
             foreach (Renderer r in tintedRenderers)

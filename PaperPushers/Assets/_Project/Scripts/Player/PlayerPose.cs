@@ -5,7 +5,23 @@ using UnityEngine;
 
 namespace PaperPushers.Player
 {
-    public enum PoseType { Normal, Sleeping }
+    /// <summary>
+    /// Whole-body pose while doing something (tasks set it via TaskDefinition.WorkPose). The CharacterAnimator
+    /// plays the matching animation; values are stored in assets, so only append.
+    /// </summary>
+    public enum PoseType
+    {
+        Normal = 0,
+        /// <summary>Lying down (Power Nap).</summary>
+        Sleeping = 1,
+        /// <summary>Hands busy at something in front (copier, microwave…).</summary>
+        Working = 2,
+        /// <summary>Kneeling and fiddling (fixing, hiding under a desk).</summary>
+        Kneeling = 3,
+        Sitting = 4,
+        /// <summary>Standing and talking with gestures (Boss lectures, gossip).</summary>
+        Talking = 5,
+    }
 
     /// <summary>
     /// Synced body pose (e.g. lying down while napping). The host sets it; every client tilts the visual.

@@ -380,6 +380,10 @@ namespace PaperPushers.Diagnostics
                       .Append(id != null ? id.DisplayName.Replace(' ', '_') : "?").Append('@')
                       .Append(Vec(p.transform.position))
                       .Append('~').Append(pose != null ? pose.Pose.ToString() : "?");
+                CharacterAnimator anim = p.GetComponentInChildren<CharacterAnimator>();
+                if (anim != null)
+                    others.Append('^').Append(anim.CurrentStateName()).Append(':')
+                          .Append(anim.Speed.ToString("F1", CultureInfo.InvariantCulture));
             }
 
             var stations = new StringBuilder();

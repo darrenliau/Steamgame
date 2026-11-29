@@ -116,6 +116,9 @@ namespace PaperPushers.Tests
             PressAndRelease(_keyboard.eKey, queueEventOnly: true);
             yield return WaitUntilOrTimeout(() => button.Uses >= 1, 2f);
             Assert.That(button.Uses, Is.EqualTo(1), "pressing E should use the button once (validated on the host)");
+            CharacterAnimator anim = player.GetComponentInChildren<CharacterAnimator>();
+            yield return WaitUntilOrTimeout(() => CharacterLookTests.State(anim.Animator) == "Interact", 1f);
+            Assert.That(CharacterLookTests.State(anim.Animator), Is.EqualTo("Interact"), "pressing plays the press animation (for everyone)");
             yield return Frames(5);
             _recorder.Shot("02-test-button-used");
 
@@ -149,6 +152,7 @@ namespace PaperPushers.Tests
             Assert.That(fort.Progress01, Is.InRange(0.42f, 0.55f), "4 s of an 8 s nap ≈ 50%");
             Assert.That(interactor.HoldProgress, Is.EqualTo(fort.Progress01).Within(0.02f), "HUD ring shows the synced progress");
             Assert.That(pose.Pose, Is.EqualTo(PoseType.Sleeping), "napping player lies down");
+            Assert.That(CharacterLookTests.State(anim.Animator), Is.EqualTo("Nap"), "lying-down animation while napping");
             Assert.That(_noises, Is.GreaterThanOrEqualTo(1), "snoring should emit noise");
             _recorder.Shot("04-napping-half-way");
             _recorder.ShotFrom(ClosetCctv(fort), "04b-closet-cctv-napping");
@@ -174,6 +178,9 @@ namespace PaperPushers.Tests
             Assert.That(_toastPoints, Is.EqualTo(10));
             Assert.That(pose.Pose, Is.EqualTo(PoseType.Normal), "wakes up when done");
             _recorder.Shot("06-nap-complete-toast");
+            yield return WaitUntilOrTimeout(() => CharacterLookTests.State(anim.Animator) == "Celebrate", 2f);
+            Assert.That(CharacterLookTests.State(anim.Animator), Is.EqualTo("Celebrate"), "finishing a task → little celebration");
+            _recorder.ShotFrom(ClosetCctv(fort), "06b-closet-cctv-celebrating");
 
             // Still holding E: must not start (or complete) another nap until released.
             yield return Frames(Fps * 2);

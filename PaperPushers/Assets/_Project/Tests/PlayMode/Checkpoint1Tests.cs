@@ -89,10 +89,16 @@ namespace PaperPushers.Tests
             Assert.That(Camera.main.transform.IsChildOf(player.transform), Is.True, "Camera.main should be the player's camera");
             _recorder.Shot("02-spawned-first-person");
 
-            // ---- Walk forward 1 s
+            // ---- Walk forward 1 s — from a known clear aisle (the spawn point varies with earlier tests).
+            var cc = player.GetComponent<CharacterController>();
+            cc.enabled = false;
+            player.transform.SetPositionAndRotation(new Vector3(2.5f, 0.08f, -8f), Quaternion.identity);
+            cc.enabled = true;
+            yield return Frames(10);
             Vector3 p0 = player.transform.position;
             Press(_keyboard.wKey, queueEventOnly: true);
             yield return Frames(Fps);
+            AssertAnimating(player, "Locomotion", WalkSpeed, "walking");
             Release(_keyboard.wKey, queueEventOnly: true);
             yield return Frames(2);
             float walked = Flat(player.transform.position - p0).magnitude;
@@ -104,6 +110,7 @@ namespace PaperPushers.Tests
             Press(_keyboard.leftShiftKey, queueEventOnly: true);
             Press(_keyboard.wKey, queueEventOnly: true);
             yield return Frames(Fps);
+            AssertAnimating(player, "Locomotion", SprintSpeed, "sprinting");
             Release(_keyboard.wKey, queueEventOnly: true);
             Release(_keyboard.leftShiftKey, queueEventOnly: true);
             yield return Frames(2);
@@ -133,23 +140,29 @@ namespace PaperPushers.Tests
             yield return Frames(10);
             _recorder.Shot("06-third-person");
 
-            // Walk a little in third person so the video shows the capsule moving.
+            // Run a little in third person so the video shows the character running.
             Press(_keyboard.wKey, queueEventOnly: true);
             yield return Frames(Fps / 2);
+            _recorder.Shot("06b-third-person-running");
             Release(_keyboard.wKey, queueEventOnly: true);
-            yield return Frames(5);
+            yield return Frames(15);
+            Assert.That(CharacterLookTests.State(Anim(player).Animator), Is.EqualTo("Locomotion"));
+            Assert.That(Anim(player).Speed, Is.LessThan(0.5f), "standing still → idle");
 
             // ---- Jump
             float groundY = player.transform.position.y;
             float peakY = groundY;
             PressAndRelease(_keyboard.spaceKey, queueEventOnly: true);
+            bool sawAirborne = false;
             for (int i = 0; i < Fps; i++)
             {
                 peakY = Mathf.Max(peakY, player.transform.position.y);
+                sawAirborne |= CharacterLookTests.State(Anim(player).Animator) == "Airborne";
                 if (i == 9)
                     _recorder.Shot("07-jump-peak");
                 yield return null;
             }
+            Assert.That(sawAirborne, Is.True, "jumping should play the airborne animation");
             yield return Frames(Fps / 2);
             Assert.That(peakY - groundY, Is.InRange(0.7f, 1.3f), $"jump should reach ~1 m (was {peakY - groundY:F2})");
             Assert.That(Mathf.Abs(player.transform.position.y - groundY), Is.LessThan(0.05f), "should land back on the floor");
@@ -180,6 +193,16 @@ namespace PaperPushers.Tests
         }
 
         private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
+        private static CharacterAnimator Anim(PlayerController p) => p.GetComponentInChildren<CharacterAnimator>();
+
+        private static void AssertAnimating(PlayerController p, string state, float expectedSpeed, string what)
+        {
+            CharacterAnimator a = Anim(p);
+            Assert.That(a, Is.Not.Null, "player should have a CharacterAnimator");
+            Assert.That(CharacterLookTests.State(a.Animator), Is.EqualTo(state), $"{what}: animator state");
+            Assert.That(a.Speed, Is.EqualTo(expectedSpeed).Within(expectedSpeed * 0.15f), $"{what}: animation speed should match movement");
+        }
 
         private static int ActiveCameraCount()
         {

@@ -1,0 +1,8 @@
+Quaternius assets (CC0 1.0 — public domain; see LICENSE_*.txt). Downloaded 2026-11-29 from itch.io (free "Standard" tiers):
+- Universal Base Characters [Standard] (https://quaternius.itch.io/universal-base-characters):
+  Characters/Superhero_{Male,Female}_FullBody.fbx, Textures/ (light+dark skin base colour, Unity normal maps, eyes, hair colour),
+  Hair/ (hairstyles + eyebrows "Rigged to Head Bone", FBX for Unity).
+  Renamed: T_Superhero_Male_Ligh.png -> T_Superhero_Male_Light.png. Not vendored: roughness maps, hair normal maps, glTF/Unreal copies.
+- Universal Animation Library [Standard] (https://quaternius.itch.io/universal-animation-library):
+  Animations/UAL1_Standard.fbx (45 clips, no root motion; humanoid rig).
+Don't edit these files; configure them through import settings / our own prefabs and controllers.

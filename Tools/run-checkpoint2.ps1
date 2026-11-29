@@ -84,10 +84,11 @@ function Get-Status([string]$log) {
         $inner = $h['others'].Trim('[', ']')
         if ($inner) {
             foreach ($o in $inner.Split(';')) {
-                if ($o -match '^(\d+):([^@]*)@\(([-\d.]+),([-\d.]+),([-\d.]+)\)(?:~(\w+))?$') {
+                if ($o -match '^(\d+):([^@]*)@\(([-\d.]+),([-\d.]+),([-\d.]+)\)(?:~(\w+))?(?:\^(\w+):([-\d.]+))?$') {
                     $others += [pscustomobject]@{ Id = $Matches[1]; Name = $Matches[2]
                         Pos = [double[]]@([double]$Matches[3], [double]$Matches[4], [double]$Matches[5])
-                        Pose = $Matches[6] }
+                        Pose = $Matches[6]; Anim = $Matches[7]
+                        AnimSpeed = $(if ($Matches[8]) { [double]$Matches[8] } else { 0 }) }
                 }
             }
         }
@@ -173,6 +174,16 @@ Check 'P1.3 Both see the nap progress bar' ($hostNap.Count -gt 0 -and $clientNap
 
 $sleeping = @($hs | ForEach-Object { $_.Others } | Where-Object { $_.Pose -eq 'Sleeping' })
 Check 'P1.4 Host sees the client lying down' ($sleeping.Count -gt 0) "$($sleeping.Count) host status lines with the client Sleeping"
+
+# ---- Human characters animate correctly for the OTHER player (driven only by synced movement/pose/RPCs)
+$clientSeesRun = @($cs | ForEach-Object { $_.Others } | Where-Object { $_.Anim -eq 'Locomotion' -and $_.AnimSpeed -ge 2.5 })
+Check 'Anim: client sees the host running' ($clientSeesRun.Count -gt 0) "$($clientSeesRun.Count) client lines with host in Locomotion >= 2.5 m/s"
+$hostSeesNap = @($hs | ForEach-Object { $_.Others } | Where-Object { $_.Anim -eq 'Nap' })
+Check 'Anim: host sees the client napping (lying down)' ($hostSeesNap.Count -gt 0) "$($hostSeesNap.Count) host lines with client in Nap"
+$hostSeesPress = @($hs | ForEach-Object { $_.Others } | Where-Object { $_.Anim -eq 'Interact' })
+Check 'Anim: host sees the client press the button' ($hostSeesPress.Count -gt 0) "$($hostSeesPress.Count) host lines with client in Interact"
+$hostSeesCheer = @($hs | ForEach-Object { $_.Others } | Where-Object { $_.Anim -eq 'Celebrate' })
+Check 'Anim: host sees the client celebrate the nap' ($hostSeesCheer.Count -gt 0) "$($hostSeesCheer.Count) host lines with client in Celebrate"
 
 $completed = @(Select-String -Path $hostLog -Pattern 'EVENT t=[\d.]+ task-completed Power_Nap by [1-9]')
 Check 'P1.3 Nap completes once, credited to client' ($completed.Count -eq 1) "$($completed.Count) completion event(s) on host"

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using FishNet.Component.Spawning;
 using FishNet.Component.Transforming;
 using FishNet.Managing;
@@ -45,6 +46,8 @@ namespace PaperPushers.EditorTools
         private static Font _font;
         private static Material _fontMaterial;
         private static TaskDefinition _powerNap;
+        private static UnityEditor.Animations.AnimatorController _humanController;
+        private static AnimatorOverrideController _bossController;
         private static readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>();
 
         [MenuItem("Paper Pushers/Setup/Build Dev Scene", priority = 0)]
@@ -106,6 +109,10 @@ namespace PaperPushers.EditorTools
                 EditorUtility.DisplayProgressBar("Paper Pushers", "Creating materials…", 0.2f);
                 CreateMaterials();
                 _powerNap = EnsurePowerNapTask();
+
+                EditorUtility.DisplayProgressBar("Paper Pushers", "Building character animation…", 0.3f);
+                _humanController = CharacterRigBuilder.BuildController();
+                _bossController = CharacterRigBuilder.BuildBossOverride(_humanController);
 
                 // New, still-unsaved scene: building the prefab here means FishNet doesn't assign
                 // the temporary Player object a scene id (which would break spawning).
@@ -235,12 +242,11 @@ namespace PaperPushers.EditorTools
             cc.radius = 0.4f;
             cc.stepOffset = 0.35f;
 
-            // Body parts live under "Visual" so poses (e.g. lying down to nap) tilt only the looks,
-            // not the collider or the camera.
+            // Human body (stylised low-poly, humanoid-animated). Poses and actions are animations driven by
+            // CharacterAnimator; the collider and camera don't move with them.
             GameObject visual = new GameObject("Visual");
             visual.transform.SetParent(root.transform, false);
-            GameObject body = Primitive(PrimitiveType.Capsule, "Body", visual.transform, new Vector3(0f, 1f, 0f), new Vector3(0.8f, 1f, 0.8f), "Player_Body", keepCollider: false);
-            GameObject nose = Primitive(PrimitiveType.Cube, "Nose", visual.transform, new Vector3(0f, 1.6f, 0.45f), new Vector3(0.2f, 0.2f, 0.3f), "Player_Nose", keepCollider: false);
+            CharacterRigBuilder.Result human = CharacterRigBuilder.BuildHumanVisual(visual.transform, _humanController, boss: false);
 
             GameObject pivot = new GameObject("CameraPivot");
             pivot.transform.SetParent(root.transform, false);
@@ -265,17 +271,16 @@ namespace PaperPushers.EditorTools
             PlayerController controller = root.AddComponent<PlayerController>();
             SetProperty(controller, "cameraPivot", p => p.objectReferenceValue = pivot.transform);
             SetProperty(controller, "playerCamera", p => p.objectReferenceValue = cam);
-            SetArray(controller, "bodyRenderers", body.GetComponent<Renderer>(), nose.GetComponent<Renderer>());
+            SetArray(controller, "bodyRenderers", human.Renderers.Cast<Object>().ToArray());
 
             PlayerIdentity identity = root.AddComponent<PlayerIdentity>();
             SetProperty(identity, "nameTag", p => p.objectReferenceValue = nameTag);
-            SetArray(identity, "tintedRenderers", body.GetComponent<Renderer>());
+            SetArray(identity, "tintedRenderers"); // CharacterAppearance handles colours now
 
             Interactor interactor = root.AddComponent<Interactor>();
             SetProperty(interactor, "eye", p => p.objectReferenceValue = pivot.transform);
 
-            PlayerPose pose = root.AddComponent<PlayerPose>();
-            SetProperty(pose, "visual", p => p.objectReferenceValue = visual.transform);
+            root.AddComponent<PlayerPose>(); // no "visual" tilt: the Animator plays the pose
 
             // Spawned prefabs must never carry a scene id, or FishNet treats every copy as a scene object.
             root.GetComponent<NetworkObject>().SetSceneId(0);
@@ -300,6 +305,7 @@ namespace PaperPushers.EditorTools
 
             BuildOffice();
             BuildInteractables();
+            BuildBossStandIn();
             Transform[] spawns = BuildSpawnPoints();
             BuildNetworking(playerPrefab, spawns);
             BuildHud();
@@ -512,6 +518,41 @@ namespace PaperPushers.EditorTools
             SetProperty(station, "displayName", p => p.stringValue = "Box Fort");
             StandPoint(fort.transform, new Vector3(-16.2f, 0.08f, -12.3f), 180f);
             BuildProgressView(parent, station, new Vector3(-16.2f, 1.7f, -14f));
+        }
+
+        /// <summary>
+        /// TEMPORARY (until P4.1's networked BossAI): the Boss walks a route from his office into the open plan,
+        /// lecturing and pointing at stops. Not networked or collidable.
+        /// </summary>
+        private static void BuildBossStandIn()
+        {
+            var boss = new GameObject("Boss (stand-in)");
+            boss.transform.SetPositionAndRotation(new Vector3(-16.5f, 0f, 9.5f), Quaternion.Euler(0f, 180f, 0f));
+            CharacterRigBuilder.Result human = CharacterRigBuilder.BuildHumanVisual(boss.transform, _bossController, boss: true);
+            BossStandIn standIn = boss.AddComponent<BossStandIn>();
+            SetProperty(standIn, "characterAnimator", p => p.objectReferenceValue = human.Animator);
+            SetProperty(standIn, "appearance", p => p.objectReferenceValue = human.Appearance);
+
+            var stops = new (Vector3 pos, BossStandIn.StopAction action, float seconds)[]
+            {
+                (new Vector3(-16.5f, 0f, 9.5f), BossStandIn.StopAction.Talk, 4f),   // on the phone at his desk
+                (new Vector3(-13f, 0f, 8.5f), BossStandIn.StopAction.Idle, 0.5f),
+                (new Vector3(-13f, 0f, 3.5f), BossStandIn.StopAction.Point, 2f),    // "YOU. My office."
+                (new Vector3(-6f, 0f, 3f), BossStandIn.StopAction.Talk, 4f),        // lecturing the open plan
+                (new Vector3(-13f, 0f, 3.5f), BossStandIn.StopAction.Idle, 0.5f),
+                (new Vector3(-13f, 0f, 8.5f), BossStandIn.StopAction.Idle, 0.5f),
+            };
+            SetProperty(standIn, "route", p =>
+            {
+                p.arraySize = stops.Length;
+                for (int i = 0; i < stops.Length; i++)
+                {
+                    SerializedProperty e = p.GetArrayElementAtIndex(i);
+                    e.FindPropertyRelative("position").vector3Value = stops[i].pos;
+                    e.FindPropertyRelative("action").enumValueIndex = (int)stops[i].action;
+                    e.FindPropertyRelative("seconds").floatValue = stops[i].seconds;
+                }
+            });
         }
 
         /// <summary>Where bots/tests stand to use something (child named "StandPoint", facing it).</summary>

@@ -28,6 +28,9 @@ namespace PaperPushers.Interaction
         /// <summary>Owner only: raised when <see cref="Focus"/> or <see cref="IsHolding"/> changes.</summary>
         public event Action StateChanged;
 
+        /// <summary>All clients: this player just used something (host accepted a Press). Animation listens.</summary>
+        public event Action Interacted;
+
         public Transform Eye => eye != null ? eye : transform;
 
         // Host-side hold state.
@@ -162,8 +165,12 @@ namespace PaperPushers.Interaction
             if (interactable.Kind != InteractionKind.Press)
                 return false;
             interactable.ServerInteract(this);
+            RpcInteracted();
             return true;
         }
+
+        [ObserversRpc]
+        private void RpcInteracted() => Interacted?.Invoke();
 
         /// <summary>Host: start a Hold interaction (ended automatically when it stops being valid).</summary>
         public bool ServerBeginHold(NetworkObject target)
