@@ -194,33 +194,39 @@ Players and the Boss are stylised low-poly humans (GDD §9 updated) with animati
 
 ## Phase 3 — Match Framework *(ARCHITECTURE step 6)* — *parallel with Phase 2*
 
-### P3.1 Match state machine & shift clock
+### P3.1 ✅ Match state machine & shift clock
 - **Depends:** P0.3
 - **Do:** `Match/MatchController` (host): `Lobby → Briefing → Shift → Results → Lobby`. `Match/ShiftClock` (synced; 09:00→17:00 over configurable real minutes; `OnHourChanged`). HUD clock.
 - **Done when:** host can start a shift from the Dev Menu; all clients see the same clock; shift ends at 17:00.
 - **Tests:** clock maths; state transitions.
 
-### P3.2 Teams
+### P3.2 ✅ Teams
 - **Depends:** P3.1
 - **Do:** `Match/TeamManager`: two teams (Accounts / Marketing — placeholder names, see GDD open question), auto-balance, manual switch in lobby, odd-team multiplier (×1.25). Team colour replaces per-player tint (keep name tags). Team-coloured "home zones" in the generator (west vs east half of the open plan).
 - **Done when:** 2–10 players are split correctly; colours update for everyone; late joiners get assigned.
 - **Tests:** balancing for 1–10 players and multiplier logic.
 
-### P3.3 Game mode plug-in + scoring
+### P3.3 ✅ Game mode plug-in + scoring
 - **Depends:** P3.2, P1.3
 - **Do:** `GameModes/GameMode` abstract (ARCHITECTURE §6.1), `GameModes/SlackOffMode`, `Match/ScoreSystem` (`SyncDictionary<TeamId,int>`), `GameModeDefinition` SO (shift length, Slacker List size, multipliers). Completing a forbidden task scores for the doer's team.
 - **Done when:** Power Nap / Microwave Fish award points to the right team; scoreboard HUD shows both teams.
 - **Tests:** scoring, tiebreaker (fewer warnings → earliest last completion).
 
-### P3.4 Slacker Lists
+### P3.4 ✅ Slacker Lists
 - **Depends:** P3.3
 - **Do:** per-team rotating list of N tasks (`TargetRpc` to team members only), contested tasks visible to both, refresh rules (completed task replaced; full rotation every in-game 2 hours).
 - **Done when:** each team only sees its own list; contested task can be completed once.
 
-### P3.5 Results screen
+### P3.5 ✅ Results screen
 - **Depends:** P3.3
 - **Do:** overlay at 17:00: team scores, winner, awards (GDD §5.2: Master Napper, Most Wanted, Snitch of the Day, Ghost, Fish Criminal) via `Match/AwardTracker`. "Play again" returns to the lobby.
 - **Done when:** a full shift loop runs twice in a row without restarting the game.
+
+**Phase 3 status (2026-11-29):** all five tasks done and verified.
+- Code: `Match/` — `MatchRules` (pure: `MatchFlow`, `ShiftClockMath`, `TeamRules`, `ScoreRules`, `SlackerListRules`, `AwardRules`), `MatchController` (phases, clock synced 4×/s and extrapolated on clients, winner, awards), `TeamManager` (smaller-team join incl. late joiners, lobby switch within ±1, team shirt colours), `ScoreSystem`, `SlackerLists` (TargetRpc per player: you only ever receive your own team's list), `AwardTracker`. `GameModes/` — `GameMode` base (ARCHITECTURE §6.1 shape), `SlackOffMode` (off-list tasks can't be started during a match, team scoring with ×1.25 for the smaller team, lists rotate every 2 in-game hours, contested tasks once per rotation), `GameModeDefinition` + `Data/Modes/SlackOff.asset` (shift 600 s, briefing 5 s, list 3, contested 1). `TaskSystem.StartFilter` / `CompletionScorer` hooks; `UI/MatchHud` (clock, scores, your team, your list, briefing banner, results panel). Dev Menu: Start Shift / End Shift Now / Play Again / Switch Team. Floor zones + signs for both teams. `-shiftSeconds` launch arg for short test shifts.
+- Lobby = free practice (no list, no team score); scoring only during the Shift.
+- Tests: edit 79/79 (`MatchRulesTests`: flow, clock, balancing 1–10, switches, odd-team bonus, winner + tiebreakers, list dealing/replacement/contested-once/rotation, awards); play-mode `Phase3MatchTests` (team switch → briefing + list → off-list refused → nap scores +10 → 17:00 results + awards → Play Again → 2nd shift → results; video `Captures/Phase3`); `run-checkpoint2.ps1` 36/36 incl. clocks agreeing within 52 ms on 3 instances, teams 2v1 identical, late joiner gets team + list, each player receives only their own team's list, fish +15 / nap +13 (×1.25), identical results everywhere.
+- Small task pool for now (Power Nap, Microwave Fish) — lists get interesting once P7.1 adds tasks.
 
 ---
 

@@ -121,6 +121,8 @@ namespace PaperPushers.Networking
                     GUILayout.Label("<i>The Steam overlay doesn't work in the editor —\nfriends can right-click you → Join Game.</i>", RichLabel());
             }
 
+            DrawMatchSection(conn);
+
             if (GUILayout.Button("Leave"))
             {
                 if (steamLobby)
@@ -128,6 +130,44 @@ namespace PaperPushers.Networking
                 else
                     conn.Disconnect();
             }
+        }
+
+        /// <summary>P3: start / end shifts (host) and switch team (lobby).</summary>
+        private static void DrawMatchSection(ConnectionManager conn)
+        {
+            Match.MatchController match = Match.MatchController.Instance;
+            Match.TeamManager teams = Match.TeamManager.Instance;
+            if (match == null || !conn.IsClientConnected)
+                return;
+
+            GUILayout.Space(6);
+            GUILayout.Label($"<b>Slack Off</b> — {match.Phase}" + (match.Phase == Match.MatchPhase.Shift ? $"  {match.ClockText}" : ""), RichLabel());
+            if (conn.IsServerRunning)
+            {
+                switch (match.Phase)
+                {
+                    case Match.MatchPhase.Lobby:
+                        if (GUILayout.Button("Start Shift"))
+                            match.ServerStartShift();
+                        break;
+                    case Match.MatchPhase.Briefing:
+                    case Match.MatchPhase.Shift:
+                        if (GUILayout.Button("End Shift Now (17:00)"))
+                            match.ServerEndShift();
+                        break;
+                    case Match.MatchPhase.Results:
+                        if (GUILayout.Button("Play Again"))
+                            match.ServerBackToLobby();
+                        break;
+                }
+            }
+            else if (match.Phase == Match.MatchPhase.Lobby)
+            {
+                GUILayout.Label("<i>Waiting for the host to start the shift…</i>", RichLabel());
+            }
+
+            if (teams != null && match.Phase == Match.MatchPhase.Lobby && GUILayout.Button("Switch Team"))
+                teams.RequestSwitch();
         }
 
         private static float UiScale() => Mathf.Clamp(Screen.height / 720f, 1f, 3f);

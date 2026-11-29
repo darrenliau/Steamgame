@@ -47,6 +47,9 @@ namespace PaperPushers.Tasks
         /// <summary>Accumulates work time for periodic noise (used by TaskSystem).</summary>
         public float NoiseTimer { get; set; }
 
+        /// <summary>Points the game mode awarded on completion (shown in the toast).</summary>
+        public int AwardedPoints { get; set; }
+
         public TaskInstance(TaskDefinition definition)
         {
             Id = _nextId++;

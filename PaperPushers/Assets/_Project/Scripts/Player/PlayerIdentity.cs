@@ -44,12 +44,16 @@ namespace PaperPushers.Player
         private void OnDestroy()
         {
             _displayName.OnChange -= OnDisplayNameChanged;
+            if (Match.TeamManager.Instance != null)
+                Match.TeamManager.Instance.TeamsChanged -= ApplyTint;
         }
 
         public override void OnStartClient()
         {
             base.OnStartClient();
             ApplyTint();
+            if (Match.TeamManager.Instance != null)
+                Match.TeamManager.Instance.TeamsChanged += ApplyTint;
             RefreshNameTag();
 
             if (IsOwner)
@@ -95,6 +99,9 @@ namespace PaperPushers.Player
         {
             int id = Mathf.Max(0, Owner.ClientId);
             Color colour = Palette[id % Palette.Length];
+            Match.TeamId team = Match.TeamManager.Instance != null ? Match.TeamManager.Instance.TeamOf(id) : Match.TeamId.None;
+            if (team != Match.TeamId.None)
+                colour = Match.TeamManager.ColourOf(team); // team colour replaces the per-player tint (P3.2)
 
             // Human characters: shirt colour + body/skin/hair chosen from the client id.
             CharacterAppearance look = GetComponentInChildren<CharacterAppearance>(true);

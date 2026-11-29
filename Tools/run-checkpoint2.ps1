@@ -56,17 +56,18 @@ $clientLog = Join-Path $out 'client.log'
 $observerLog = Join-Path $out 'observer.log'
 
 # Timelines (each bot's own clock; the client starts ~3 s after the host, the observer ~5 s after):
-#   host:     circle -> fridge fish at 6 s -> microwave (10 s microwaving -> stink) -> pizza side A at 23 s -> quit 42
-#   client:   circle -> Test Button 6 s -> Power Nap 8-18 s -> pizza side B at 20 s (= host 23) -> Leave 30 s -> quit 34
-#   observer: just stands there and reports what it sees (3rd client, for consistency) -> quit 33
+#   host:     circle -> starts a 40 s shift at 4 s (5 s briefing; 17:00 at ~49 s) -> fridge fish at 6 s -> microwave -> pizza side A at 23 s -> quit 62
+#   client:   circle -> Test Button 6 s -> Power Nap 8-18 s -> pizza side B at 20 s (= host 23) -> sees results -> Leave 52 s -> quit 56
+#   observer: joins after the shift started (late joiner: must get a team + list), reports what it sees -> quit 54
 $hostArgs = @('-autohost', '-bot', 'circle-right', '-playername', (Q 'Host Bot'),
               '-capture', (Q (Join-Path $out 'host')), '-fishAt', '6', '-pizzaAt', '23', '-pizzaSide', 'A',
-              '-quitAfter', '42', '-logFile', (Q $hostLog)) + $window
+              '-startShiftAt', '4', '-shiftSeconds', '40',
+              '-quitAfter', '62', '-logFile', (Q $hostLog)) + $window
 $clientArgs = @('-autojoin', 'localhost', '-bot', 'circle-left', '-playername', (Q 'Client Bot'),
                 '-capture', (Q (Join-Path $out 'client')), '-buttonAt', '6', '-napAt', '8', '-napFor', '10',
                 '-pizzaAt', '20', '-pizzaSide', 'B',
-                '-leaveAfter', '30', '-quitAfter', '34', '-logFile', (Q $clientLog)) + $window
-$observerArgs = @('-autojoin', 'localhost', '-playername', (Q 'Observer Bot'), '-quitAfter', '33',
+                '-leaveAfter', '52', '-quitAfter', '56', '-logFile', (Q $clientLog)) + $window
+$observerArgs = @('-autojoin', 'localhost', '-playername', (Q 'Observer Bot'), '-quitAfter', '54',
                   '-logFile', (Q $observerLog)) + $window
 
 Write-Host 'Starting host bot...'
@@ -78,7 +79,7 @@ Start-Sleep -Seconds 2
 Write-Host 'Starting observer bot...'
 $observerProc = Start-Process -FilePath $exe -ArgumentList $observerArgs -PassThru
 
-$deadline = (Get-Date).AddSeconds(80)
+$deadline = (Get-Date).AddSeconds(110)
 foreach ($p in @($clientProc, $observerProc, $hostProc)) {
     while (-not $p.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
     if (-not $p.HasExited) { Write-Warning "Process $($p.Id) didn't quit in time - killing it."; $p.Kill() }
@@ -217,7 +218,7 @@ Check 'Anim: host sees the client celebrate the nap' ($hostSeesCheer.Count -gt 0
 
 $completed = @(Select-String -Path $hostLog -Pattern 'EVENT t=[\d.]+ task-completed Power_Nap by [1-9]')
 Check 'P1.3 Nap completes once, credited to client' ($completed.Count -eq 1) "$($completed.Count) completion event(s) on host"
-Check 'P1.4 Client gets "+10 Slack Points"' (Test-Event $clientLog 'toast Power_Nap \+10') 'toast event in client log'
+Check 'P1.4 Client gets the nap toast (+13 = 10 x1.25, smaller team)' (Test-Event $clientLog 'toast Power_Nap \+13') 'toast event in client log'
 
 # ---- Phase 2: items over the network (host + client + observer = 3 views)
 function Items-Named($status, [string]$name) { @($status | ForEach-Object { $_.Items } | Where-Object { $_.Name -eq $name }) }
@@ -258,6 +259,61 @@ if ($lastHost -and $lastClient -and $lastObserver) {
     $consistent = $dc -lt 0.3 -and $do -lt 0.3 -and $lastHost.Holders.Count -eq 0 -and $lastClient.Holders.Count -eq 0 -and $lastObserver.Holders.Count -eq 0
 }
 Check 'P2.1 Dropped pizza rests in the same place for all 3' $consistent ('client {0:F2} m, observer {1:F2} m from host' -f $dc, $do)
+
+# ---- Phase 3: a full Slack Off shift with 3 players (observer joins late)
+$logs3 = @{ host = $hostLog; client = $clientLog; observer = $observerLog }
+$shiftAll = $true; $resultsAll = $true
+foreach ($k in $logs3.Keys) {
+    if (-not (Test-Event $logs3[$k] 'phase Shift')) { $shiftAll = $false }
+    if (-not (Test-Event $logs3[$k] 'phase Results')) { $resultsAll = $false }
+}
+Check 'P3.1 Shift runs 09:00 -> 17:00 for all 3' ($shiftAll -and $resultsAll) 'Shift and Results phases seen by host, client and observer'
+
+$noon = @{}
+foreach ($k in $logs3.Keys) {
+    $m = Select-String -Path $logs3[$k] -Pattern 'EVENT t=[\d.]+ hour 12:00 utc=(\d+)' | Select-Object -First 1
+    if ($m) { $noon[$k] = [double]$m.Matches[0].Groups[1].Value }
+}
+$spread = -1
+if ($noon.Count -eq 3) { $spread = ($noon.Values | Measure-Object -Maximum).Maximum - ($noon.Values | Measure-Object -Minimum).Minimum }
+Check 'P3.1 Clocks agree (12:00 within 1.5 s on all 3)' ($noon.Count -eq 3 -and $spread -ge 0 -and $spread -lt 1500) ('12:00 reached within {0:F0} ms across {1} instances' -f $spread, $noon.Count)
+
+function Last-Teams([string]$log) {
+    $line = Get-Content $log | Where-Object { $_ -like '`[AutoPilot`] STATUS*' -and $_ -match 'players=3' -and $_ -match 'teams=\[([^\]]*)\]' } | Select-Object -Last 1
+    if ($line -and $line -match 'teams=\[([^\]]*)\]') { return $Matches[1] }
+    return ''
+}
+$tH = Last-Teams $hostLog; $tC = Last-Teams $clientLog; $tO = Last-Teams $observerLog
+$split = (@($tH -split ',' | Where-Object { $_ -like '*:Accounts' }).Count -eq 2) -and (@($tH -split ',' | Where-Object { $_ -like '*:Marketing' }).Count -eq 1)
+Check 'P3.2 Teams 2 v 1, identical on all 3' ($tH -ne '' -and $tH -eq $tC -and $tH -eq $tO -and $split) "host [$tH] client [$tC] observer [$tO]"
+
+$hostLines = Get-Content $hostLog
+$shiftLine = ($hostLines | Select-String -SimpleMatch '[Match] Shift #1 starting' | Select-Object -First 1).LineNumber
+$lateLine = ($hostLines | Select-String -Pattern '\[Teams\] Client 2 ' | Select-Object -First 1).LineNumber
+$observerList = [bool](Select-String -Path $observerLog -SimpleMatch '[Lists] My team')
+Check 'P3.2 Late joiner gets a team and a Slacker List' ($shiftLine -and $lateLine -and ($lateLine -gt $shiftLine) -and $observerList) "observer assigned on host line $lateLine (shift started line $shiftLine); list received: $observerList"
+
+function My-Team([string]$teams, [int]$id) { if ($teams -match "(?:^|,)${id}:(\w+)") { $Matches[1] } else { '?' } }
+$ownOnly = $true; $detail = @()
+foreach ($pair in @(@($hostLog, 0), @($clientLog, 1), @($observerLog, 2))) {
+    $mine = My-Team $tH $pair[1]
+    $got = @(Select-String -Path $pair[0] -Pattern '\[Lists\] My team \((\w+)\)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+    if ($got.Count -ne 1 -or $got[0] -ne $mine) { $ownOnly = $false }
+    $detail += "$(Split-Path $pair[0] -Leaf): team $mine got [$($got -join ',')]"
+}
+Check 'P3.4 Each player only receives their own team list' $ownOnly ($detail -join '; ')
+
+$fishScore = [bool](Select-String -Path $hostLog -SimpleMatch '[Score] Accounts +15')
+$napScore = [bool](Select-String -Path $hostLog -SimpleMatch '[Score] Marketing +13')
+Check 'P3.3 Fish +15 Accounts, nap +13 Marketing (x1.25 smaller team)' ($fishScore -and $napScore) "fish +15: $fishScore, nap +13: $napScore"
+
+$res = @{}
+foreach ($k in $logs3.Keys) {
+    $m = Select-String -Path $logs3[$k] -Pattern 'EVENT t=[\d.]+ results (.*)$' | Select-Object -First 1
+    if ($m) { $res[$k] = $m.Matches[0].Groups[1].Value.Trim() }
+}
+$same = ($res.Count -eq 3) -and (@($res.Values | Sort-Object -Unique).Count -eq 1)
+Check 'P3.5 Same results for all 3' ($same -and $res['host'] -eq 'A=15 M=13 winner=Accounts') "host [$($res['host'])] client [$($res['client'])] observer [$($res['observer'])]"
 
 # ---- Leaving (3 players -> the client leaves -> host sees 2)
 $leftOk = [bool](Select-String -Path $hostLog -Pattern 'EVENT t=[\d.]+ player-left now 2')

@@ -78,6 +78,8 @@ namespace PaperPushers.Diagnostics
         private float _pendingYaw;
         private float _pizzaLiftedAt = -1f;
         private int _lastPlayerCount;
+        private float _startShiftAt;
+        private bool _shiftStarted;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -106,6 +108,7 @@ namespace PaperPushers.Diagnostics
             _fishAt = LaunchArgs.GetFloat("-fishAt", -1f);
             _pizzaAt = LaunchArgs.GetFloat("-pizzaAt", -1f);
             _pizzaSide = (LaunchArgs.Get("-pizzaSide") ?? "A").ToUpperInvariant();
+            _startShiftAt = LaunchArgs.GetFloat("-startShiftAt", -1f);
 
             string capture = LaunchArgs.Get("-capture");
             if (!string.IsNullOrEmpty(capture))
@@ -130,6 +133,8 @@ namespace PaperPushers.Diagnostics
 
             if (TaskSystem.Instance != null)
                 TaskSystem.Instance.TaskCompleted += OnServerTaskCompleted;
+            HookMatch();
+
 
             if (_role == Role.Host)
             {
@@ -191,6 +196,12 @@ namespace PaperPushers.Diagnostics
                 ShotOnce(_role == Role.Host ? "3-host-sees-client-later" : "3-client-sees-host-later");
             if (_lostPeerAt >= 0f && Time.time - _lostPeerAt > 1.5f)
                 ShotOnce("4-host-after-client-left");
+
+            if (_startShiftAt >= 0f && !_shiftStarted && t >= _startShiftAt && _role == Role.Host && Match.MatchController.Instance != null)
+            {
+                _shiftStarted = Match.MatchController.Instance.ServerStartShift();
+                LogEvent($"start-shift ok={_shiftStarted}");
+            }
 
             if (self != null && !_left)
                 RunScript(t, self);
@@ -525,7 +536,51 @@ namespace PaperPushers.Diagnostics
                 "[AutoPilot] STATUS t={0:F1} role={1} connected={2} serverClients={3} players={4} owned={5} cameras={6} buttonUses={7} self={8} others=[{9}] stations=[{10}] items=[{11}]",
                 t, _role, cm != null && cm.IsClientConnected, serverClients, players.Count, owned, cameras,
                 button != null ? button.Uses : -1,
-                self != null ? Vec(self.transform.position) : "-", others, stations, ItemsStatus()));
+                self != null ? Vec(self.transform.position) : "-", others, stations, ItemsStatus()) + MatchStatus());
+        }
+
+        // ------------------------------------------------------------------ match (P3)
+
+        private void HookMatch()
+        {
+            Match.MatchController m = Match.MatchController.Instance;
+            if (m == null)
+                return;
+            m.PhaseChanged += phase =>
+            {
+                LogEvent($"phase {phase}");
+                if (phase == Match.MatchPhase.Results)
+                {
+                    Match.ScoreSystem s = Match.ScoreSystem.Instance;
+                    LogEvent($"results A={s?.Score(Match.TeamId.Accounts)} M={s?.Score(Match.TeamId.Marketing)} winner={Match.TeamManager.NameOf(m.Winner)}");
+                    ShotOnce(_role == Role.Host ? "9-host-results" : "9-client-results");
+                }
+                if (phase == Match.MatchPhase.Briefing)
+                    _shotBriefingAt = Time.time + 1f;
+            };
+            m.HourChanged += hour => LogEvent($"hour {hour:00}:00 utc={System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}");
+        }
+
+        private float _shotBriefingAt = -1f;
+
+        /// <summary>" phase=Shift clock=12:30 team=Accounts teams=[0:Accounts,1:Marketing] scores=[A:15,M:13]".</summary>
+        private string MatchStatus()
+        {
+            if (_shotBriefingAt > 0f && Time.time >= _shotBriefingAt)
+            {
+                _shotBriefingAt = -1f;
+                ShotOnce(_role == Role.Host ? "0-host-briefing" : "0-client-briefing");
+            }
+            Match.MatchController m = Match.MatchController.Instance;
+            Match.TeamManager teams = Match.TeamManager.Instance;
+            Match.ScoreSystem s = Match.ScoreSystem.Instance;
+            if (m == null || teams == null)
+                return "";
+            int me = FishNet.InstanceFinder.ClientManager?.Connection?.ClientId ?? -1;
+            string all = string.Join(",", teams.Players.OrderBy(id => id).Select(id => $"{id}:{Match.TeamManager.NameOf(teams.TeamOf(id))}"));
+            return string.Format(CultureInfo.InvariantCulture, " phase={0} clock={1} team={2} teams=[{3}] scores=[A:{4},M:{5}]",
+                m.Phase, m.ClockText, Match.TeamManager.NameOf(teams.TeamOf(me)), all,
+                s?.Score(Match.TeamId.Accounts) ?? 0, s?.Score(Match.TeamId.Marketing) ?? 0);
         }
 
         /// <summary>name#id:holderIds:lifted@(x,y,z) for every item, e.g. Pizza_Box#41:0,1:1@(0.1,1.2,-9.3).</summary>

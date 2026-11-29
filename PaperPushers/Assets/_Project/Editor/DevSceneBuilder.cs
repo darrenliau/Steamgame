@@ -318,6 +318,8 @@ namespace PaperPushers.EditorTools
             BuildBossStandIn();
             Transform[] spawns = BuildSpawnPoints();
             BuildNetworking(playerPrefab, spawns);
+            BuildMatch();
+            BuildHomeZones();
             BuildHud();
 
             EditorSceneManager.MarkSceneDirty(scene);
@@ -629,6 +631,7 @@ namespace PaperPushers.EditorTools
             SetProperty(view, "promptText", p => p.objectReferenceValue = prompt);
             SetProperty(view, "progressRing", p => p.objectReferenceValue = ring);
             SetProperty(view, "toastText", p => p.objectReferenceValue = toast);
+            BuildMatchHud(hud.transform);
         }
 
         private static UnityEngine.UI.Text UiText(string name, Transform parent, Vector2 position, Vector2 size, int fontSize, Color colour)

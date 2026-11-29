@@ -86,13 +86,34 @@ namespace PaperPushers.Tasks
 
         public InteractionKind Kind => InteractionKind.Hold;
 
-        public bool CanInteract(Interactor who) => CurrentTask() != null && !IsBusy && HasRequiredItem(who);
+        public bool CanInteract(Interactor who) => CurrentTask() != null && !IsBusy && OnSlackerList(who) && HasRequiredItem(who);
+
+        /// <summary>
+        /// During a match only tasks on your team's Slacker List (or contested) can be started. The host checks the
+        /// player's own team (it validates everyone); clients check the list they were sent.
+        /// </summary>
+        private bool OnSlackerList(Interactor who)
+        {
+            TaskDefinition def = CurrentTask();
+            if (def == null || TaskSystem.Instance?.InstanceAt(this) != null)
+                return true; // already started here: anyone can help finish it
+            Match.SlackerLists lists = Match.SlackerLists.Instance;
+            if (IsServerInitialized && lists != null)
+            {
+                Match.TeamId team = Match.TeamManager.Instance != null && who != null
+                    ? Match.TeamManager.Instance.TeamOf(who.OwnerId) : Match.TeamId.None;
+                return lists.ServerAllows(team, def.Id);
+            }
+            return Match.SlackerLists.LocalAllows(def.Id);
+        }
 
         public string GetPrompt(Interactor who)
         {
             TaskDefinition def = CurrentTask();
             if (def == null)
                 return displayName;
+            if (!OnSlackerList(who))
+                return $"{def.DisplayName} (not on your Slacker List)";
             if (IsBusy)
                 return $"{def.DisplayName} (in progress…)";
             ItemDefinition need = RequiredItem;
@@ -204,7 +225,7 @@ namespace PaperPushers.Tasks
             {
                 if (!NetworkManager.ServerManager.Clients.TryGetValue(clientId, out NetworkConnection conn))
                     continue;
-                RpcTaskCompleted(conn, task.Definition.DisplayName, task.Definition.Points);
+                RpcTaskCompleted(conn, task.Definition.DisplayName, task.AwardedPoints);
                 if (conn.FirstObject != null)
                     RpcCelebrate(conn.FirstObject);
             }

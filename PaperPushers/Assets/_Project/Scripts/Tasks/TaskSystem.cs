@@ -26,6 +26,11 @@ namespace PaperPushers.Tasks
         /// <summary>Host: fired exactly once per instance, with the contributing client ids.</summary>
         public event Action<TaskInstance, IReadOnlyList<int>> TaskCompleted;
 
+        /// <summary>Host, set by the game mode: may these players start this task now? (null = always)</summary>
+        public Func<TaskDefinition, IReadOnlyCollection<int>, bool> StartFilter { get; set; }
+        /// <summary>Host, set by the game mode: score a completed task; returns the points awarded. (null = definition points)</summary>
+        public Func<TaskInstance, IReadOnlyList<int>, int> CompletionScorer { get; set; }
+
         private readonly List<TaskInstance> _active = new List<TaskInstance>();
         private readonly Dictionary<TaskStation, TaskInstance> _bound = new Dictionary<TaskStation, TaskInstance>();
 
@@ -71,7 +76,7 @@ namespace PaperPushers.Tasks
         /// </summary>
         internal TaskStep ServerWork(TaskStation station, IReadOnlyCollection<int> workers, float dt)
         {
-            TaskInstance task = ResolveInstance(station);
+            TaskInstance task = ResolveInstance(station, workers);
             if (task == null)
                 return null;
 
@@ -113,7 +118,7 @@ namespace PaperPushers.Tasks
 
         // ------------------------------------------------------------------ internals
 
-        private TaskInstance ResolveInstance(TaskStation station)
+        private TaskInstance ResolveInstance(TaskStation station, IReadOnlyCollection<int> workers)
         {
             if (_bound.TryGetValue(station, out TaskInstance bound))
                 return bound;
@@ -129,6 +134,8 @@ namespace PaperPushers.Tasks
             }
 
             TaskDefinition def = FindTaskFor(station.Type);
+            if (def != null && StartFilter != null && !StartFilter(def, workers))
+                return null; // e.g. not on this team's Slacker List
             if (def == null)
                 return null;
 
@@ -171,6 +178,7 @@ namespace PaperPushers.Tasks
             _active.Remove(task);
             station.ServerShow(null, 0f, 0);
             Debug.Log($"[Tasks] Completed '{task.Definition.DisplayName}' (#{task.Id}) by client(s) {string.Join(",", task.Contributors)} — {task.Definition.Points} pts");
+            task.AwardedPoints = CompletionScorer != null ? CompletionScorer(task, task.Contributors) : task.Definition.Points;
             station.ServerNotifyCompleted(task);
             SpawnCompletionEffect(task, station);
             TaskCompleted?.Invoke(task, task.Contributors);
