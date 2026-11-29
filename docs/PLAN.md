@@ -1,0 +1,326 @@
+# Paper Pushers — Development Plan (Remaining Work)
+
+> Written for a developer **or coding agent working locally with Unity installed**.
+> Read first: [GDD.md](GDD.md) (what we're making), [ARCHITECTURE.md](ARCHITECTURE.md) (how it's built), [SETUP.md](SETUP.md) (how to open/run it).
+> Update the checkboxes in this file as work lands — it is the project's single to-do list.
+
+---
+
+## Status
+
+| Area | State |
+|---|---|
+| Design (GDD), architecture, setup guide | ✅ Done |
+| Unity project skeleton, pinned packages (FishNet 4.7.4, Steamworks.NET 2025.165.0, FishySteamworks 4.1.1 vendored) | ✅ Done |
+| Player movement + camera, name tags, per-player colour | ✅ Written — **never compiled** |
+| Local (Tugboat) + Steam (FishySteamworks) networking via `ConnectionManager` + Multipass | ✅ Written — **never compiled** |
+| Steam lobbies (friends-only, invite, `+connect_lobby`) | ✅ Written — **never compiled** |
+| *Build Dev Scene* editor generator (greybox office, Player prefab, NetworkManager) | ✅ Written — **never compiled** |
+| Everything below | ⬜ Not started |
+
+**MVP target (GDD §14):** a 4–10 player **Slack Off** match on one office that's fun with friends.
+**Mode build order:** Slack Off first, Work Week (co-op) after — the Boss, tasks and items are shared.
+
+---
+
+## How to Work Through This Plan
+
+1. Go **phase by phase**; within a phase, follow task order unless marked *parallel*.
+2. Each task has **Depends**, **Do**, and **Done when**. Don't tick a task until every "Done when" item is true.
+3. **Compile and run tests before every commit** (commands below). Never commit red Console errors.
+4. **One task = one commit** (or a small series), message `P<phase>.<task>: <summary>`.
+5. Tasks marked 👤 need a human (Steam account on two PCs, playtest, or a design decision). Prepare everything, then stop and ask.
+6. If the design is ambiguous, check GDD **§17 Open Questions**. If still unclear, pick the simplest option, note it in the commit message, and add it to the *Decisions Log* at the bottom.
+
+### Verification commands
+
+```bash
+# Compile check (exit code ≠ 0 on script errors). Adjust the Unity path for your install.
+"<UnityEditor>" -batchmode -nographics -projectPath PaperPushers -quit -logFile -
+
+# Edit-mode unit tests (after P0.3 sets up the test assembly)
+"<UnityEditor>" -batchmode -nographics -projectPath PaperPushers -runTests -testPlatform EditMode -testResults TestResults/editmode.xml -logFile -
+```
+
+Typical editor paths — Windows: `C:\Program Files\Unity\Hub\Editor\<version>\Editor\Unity.exe` · macOS: `/Applications/Unity/Hub/Editor/<version>/Unity.app/Contents/MacOS/Unity`.
+Unity can't open the same project twice — close the editor before running batch mode.
+
+### Ground rules (from ARCHITECTURE.md — don't break these)
+
+- **Host-authoritative gameplay.** Clients send `[ServerRpc]` *requests*; the host validates and changes state. Only player movement is client-authoritative.
+- **State in Sync types, moments in RPCs.** Scores, task progress, Boss state → `SyncVar`/`SyncList`/`SyncDictionary`. Sounds, VFX, popups → `[ObserversRpc]`/`[TargetRpc]`.
+- **Content is data.** Tasks, items, cosmetics, modes, Boss tuning → ScriptableObjects in `Assets/_Project/Data/`. No per-task hard-coded classes unless a task needs a genuinely new mechanic.
+- **Gameplay never calls UI.** Systems raise C# events / change synced state; UI listens.
+- **Keep networked physics minimal.** Held items are kinematic and parented to the carrier; only the host simulates dropped items.
+- **Namespaces** `PaperPushers.<Folder>`; folders as in ARCHITECTURE.md §8.
+- **Networking entry points** go through `ConnectionManager` only.
+- **Re-runnable generators.** When a phase adds things to the dev scene, extend `DevSceneBuilder` rather than hand-editing the generated scene, so the scene can always be rebuilt from code. (Hand-authored levels come later, in P8.)
+
+---
+
+## Phase 0 — Verify the Foundation
+
+The code for milestones 1–3 was written without a Unity compiler. This phase makes it real.
+
+### P0.1 Open, compile, commit generated files
+- **Depends:** —
+- **Do:**
+  - Open `PaperPushers/` in Unity 6 LTS (SETUP.md §0). Let packages resolve.
+  - Fix every Console compile error/warning in `Assets/_Project/**`. Do **not** modify `Assets/ThirdParty/FishySteamworks` unless unavoidable (document why in `VENDORED.txt`).
+  - Commit `ProjectSettings/`, `Packages/packages-lock.json`, all `.meta` files.
+- **Done when:** batch-mode compile exits 0; no errors in Console; the *Paper Pushers* menu exists.
+
+### P0.2 Generate and smoke-test the dev scene
+- **Depends:** P0.1
+- **Do:** Run *Paper Pushers → Setup → Build Dev Scene*. Fix any `[Setup]` errors (e.g. a changed serialized field name). Play → Host → walk around.
+- **Done when:** SETUP.md Checkpoint 1 passes; re-running the builder produces no errors; generated scene/prefab/materials committed.
+
+### P0.3 Assembly definitions + test framework
+- **Depends:** P0.1
+- **Do:**
+  - Add `com.unity.test-framework` via Package Manager.
+  - Create asmdefs (reference by name):
+    - `Assets/ThirdParty/FishySteamworks/FishySteamworks.asmdef` → refs `FishNet.Runtime`, `com.rlabrecque.steamworks.net`.
+    - `Assets/_Project/Scripts/PaperPushers.Runtime.asmdef` → refs `FishNet.Runtime`, `com.rlabrecque.steamworks.net`, `FishySteamworks`, `Unity.InputSystem`.
+    - `Assets/_Project/Editor/PaperPushers.Editor.asmdef` (Editor only) → refs `PaperPushers.Runtime` + the above.
+    - `Assets/_Project/Tests/EditMode/PaperPushers.Tests.EditMode.asmdef` (Editor only, test assembly) → refs `PaperPushers.Runtime`.
+  - Add one trivial passing test.
+- **Done when:** compile + test commands both exit 0; FishNet codegen still works (Host → spawn still works).
+
+### P0.4 👤 Local two-player and Steam checkpoints
+- **Depends:** P0.2
+- **Do:** SETUP.md Checkpoint 2 (Multiplayer Play Mode) yourself. Prepare a Windows build for Checkpoint 3 and ask the human to run the two-PC Steam test.
+- **Done when:** Checkpoints 2 and 3 pass. Record any fixes in SETUP.md troubleshooting.
+
+---
+
+## Phase 1 — Interaction & Tasks *(ARCHITECTURE step 4)*
+
+### P1.1 Interaction core
+- **Depends:** P0.2
+- **Do:**
+  - `Interaction/IInteractable.cs`: `bool CanInteract(PlayerRef)`, `string GetPrompt(PlayerRef)`, `InteractionKind Kind` (Press / Hold), `float HoldDuration`.
+  - `Interaction/Interactor.cs` (on Player, owner only): raycast from the player camera (~2.5 m), highlight target, `E` to interact, hold support with progress, sends `ServerRpc` request with the target's `NetworkObject`.
+  - Host-side validation: distance, line of sight, `CanInteract`.
+  - Minimal HUD: centre-screen prompt "**[E] Nap**" + hold progress ring (uGUI, listens to Interactor events).
+  - Add `E` (interact) and `Q` (drop) to `PlayerInputReader`.
+- **Done when:** a test cube with a dummy `IInteractable` logs on the host when used from either client; out-of-range requests are rejected.
+- **Tests:** range/LOS validation as pure functions.
+
+### P1.2 Task data model
+- **Depends:** P0.3
+- **Do:** `Tasks/TaskDefinition` (ScriptableObject: id, displayName, points, isForbidden, steps[], playersRequired, noise profile), `TaskStep` (station type, required item, hold duration, players required), `ItemDefinition` stub (id, flags: contraband, smelly, heavy). Create `Assets/_Project/Data/Tasks/`.
+- **Done when:** assets can be created via *Create → Paper Pushers → …*; unit tests validate definitions (no empty steps, positive durations).
+
+### P1.3 Task stations & runtime
+- **Depends:** P1.1, P1.2
+- **Do:**
+  - `Tasks/TaskStation` (`NetworkBehaviour`, implements `IInteractable`): has a `StationType`; reports "player X working for Δt".
+  - `Tasks/TaskSystem` (host): creates `TaskInstance`s, advances step progress, handles multi-player steps, raises `TaskProgressed` / `TaskCompleted(TaskInstance, NetworkConnection[] contributors)`.
+  - Progress synced so every client can show it.
+  - Interruption rules: leaving range or releasing pauses (progress kept for N seconds, then decays).
+- **Done when:** two clients can both see one player's progress bar on a station; completion fires exactly once on the host.
+- **Tests:** `TaskInstance` progression logic (pure C#): single step, multi-step, multi-player, interruption.
+
+### P1.4 First task — Power Nap
+- **Depends:** P1.3
+- **Do:** `PowerNap` TaskDefinition (hold 8 s in the supply closet, low points, emits periodic "snore" noise — just log noise until P4). Add a `Closet` station to `DevSceneBuilder`. Player plays a "sleeping" pose (tilt the capsule) while napping.
+- **Done when:** nap completes from host and client; temporary on-screen "+10 Slack Points" message.
+
+---
+
+## Phase 2 — Carrying Items *(ARCHITECTURE step 5)* — *parallel with Phase 3*
+
+### P2.1 Networked items & carry system
+- **Depends:** P1.1
+- **Do:**
+  - `Interaction/NetworkItem` (`NetworkBehaviour` + `ItemDefinition` ref): host-owned; states Free / Held(by) .
+  - `Interaction/CarrySystem` (per player): pick up (`E`), drop (`Q`), one item at a time; while held the item is parented to a hand socket and kinematic; on drop the host enables physics.
+  - Heavy items (`playersRequired = 2`): carryable only when two players hold it; it moves at the slower player's speed (simplest version: attach to the midpoint of both).
+- **Done when:** item pickup/drop is consistent across 3 clients; two players can't grab the same item; heavy item needs two.
+
+### P2.2 Item spawners & first items
+- **Depends:** P2.1
+- **Do:** `ItemSpawner` (e.g. fridge dispenses fish/cake, reception receives pizza). Items: **Fish** (smelly, contraband), **Cake** (contraband), **Red Stapler** (one per team, contraband), **Pizza Box** (heavy, contraband). Greybox meshes + generator updates.
+- **Done when:** each item spawns, can be carried, and shows its flags in a debug label.
+
+### P2.3 Tasks that need items
+- **Depends:** P2.2, P1.3
+- **Do:** support `TaskStep.requiredItem` (consume or keep). Implement **Microwave Fish** (fish → microwave → wait 10 s → "stink zone" for 30 s).
+- **Done when:** Microwave Fish completes end-to-end over the network.
+
+---
+
+## Phase 3 — Match Framework *(ARCHITECTURE step 6)* — *parallel with Phase 2*
+
+### P3.1 Match state machine & shift clock
+- **Depends:** P0.3
+- **Do:** `Match/MatchController` (host): `Lobby → Briefing → Shift → Results → Lobby`. `Match/ShiftClock` (synced; 09:00→17:00 over configurable real minutes; `OnHourChanged`). HUD clock.
+- **Done when:** host can start a shift from the Dev Menu; all clients see the same clock; shift ends at 17:00.
+- **Tests:** clock maths; state transitions.
+
+### P3.2 Teams
+- **Depends:** P3.1
+- **Do:** `Match/TeamManager`: two teams (Accounts / Marketing — placeholder names, see GDD open question), auto-balance, manual switch in lobby, odd-team multiplier (×1.25). Team colour replaces per-player tint (keep name tags). Team-coloured "home zones" in the generator (west vs east half of the open plan).
+- **Done when:** 2–10 players are split correctly; colours update for everyone; late joiners get assigned.
+- **Tests:** balancing for 1–10 players and multiplier logic.
+
+### P3.3 Game mode plug-in + scoring
+- **Depends:** P3.2, P1.3
+- **Do:** `GameModes/GameMode` abstract (ARCHITECTURE §6.1), `GameModes/SlackOffMode`, `Match/ScoreSystem` (`SyncDictionary<TeamId,int>`), `GameModeDefinition` SO (shift length, Slacker List size, multipliers). Completing a forbidden task scores for the doer's team.
+- **Done when:** Power Nap / Microwave Fish award points to the right team; scoreboard HUD shows both teams.
+- **Tests:** scoring, tiebreaker (fewer warnings → earliest last completion).
+
+### P3.4 Slacker Lists
+- **Depends:** P3.3
+- **Do:** per-team rotating list of N tasks (`TargetRpc` to team members only), contested tasks visible to both, refresh rules (completed task replaced; full rotation every in-game 2 hours).
+- **Done when:** each team only sees its own list; contested task can be completed once.
+
+### P3.5 Results screen
+- **Depends:** P3.3
+- **Do:** overlay at 17:00: team scores, winner, awards (GDD §5.2: Master Napper, Most Wanted, Snitch of the Day, Ghost, Fish Criminal) via `Match/AwardTracker`. "Play again" returns to the lobby.
+- **Done when:** a full shift loop runs twice in a row without restarting the game.
+
+---
+
+## Phase 4 — The Boss *(ARCHITECTURE step 7)*
+
+### P4.1 Navigation & patrol
+- **Depends:** P3.1
+- **Do:** add `com.unity.ai.navigation`; bake a NavMesh in the generator (`NavMeshSurface`); `AI/BossAI` host-only `NavMeshAgent` patrolling waypoints (generator places ~8 waypoints incl. every room); clients see the Boss via `NetworkTransform`. Greybox Boss = tall red capsule with a tie.
+- **Done when:** Boss patrols smoothly on all clients; never stuck on furniture.
+
+### P4.2 Perception & noise
+- **Depends:** P4.1
+- **Do:** `AI/NoiseSystem` (host event bus: position, loudness, type, team); `AI/BossPerception`: vision cone (angle/range from `BossProfile` SO) + line-of-sight raycasts; hearing with distance falloff and wall attenuation; smell zones. "Suspicious" = doing a forbidden task, holding contraband, or in a forbidden zone — and not Looking Busy.
+- **Done when:** debug gizmos show the cone; snoring/microwave noise are heard at expected ranges.
+- **Tests:** cone/falloff maths as pure functions.
+
+### P4.3 Suspicion, states & catching
+- **Depends:** P4.2, P3.3
+- **Do:** suspicion meter (synced, shown above his head); states Patrol / Investigate / Confront / Lecture / Distracted (ARCHITECTURE §6.4). On catch: `Match/PenaltySystem` deducts points (task value), +1 warning, resets the task; 3 warnings → HR timeout (teleport to HR room, controls locked 20–30 s). Escalation: faster & more frequent checks towards 17:00.
+- **Done when:** getting caught is clear, fair and funny on every client (exclamation mark, "SEE ME IN MY OFFICE" banner).
+
+### P4.4 Look Busy
+- **Depends:** P4.3
+- **Do:** hold `F` near a desk/PC: fake-typing pose, can't move or do tasks, Boss ignores you.
+- **Done when:** Boss ignores busy players and catches the same player when they stop.
+
+### P4.5 Snitch & Distract
+- **Depends:** P4.3
+- **Do:** **Snitch** via office phones (sends Boss to a location; long cooldown; if nobody is slacking there the snitching team gets a warning). **Distract** via fire alarm / ringing the Boss's phone (Boss goes to Distracted state).
+- **Done when:** both work over the network and respect cooldowns. 👤 Ask for a playtest verdict on snitching (GDD open question).
+
+---
+
+## Phase 5 — Proximity Voice *(ARCHITECTURE step 8)* — *parallel with Phase 4*
+
+### P5.1 Capture & relay
+- **Depends:** P0.4
+- **Do:** `Voice/VoiceCapture` (owner): Steam Voice (`SteamUser.StartVoiceRecording`, `GetAvailableVoice`, `GetVoice`), push-to-talk (`T`) + optional voice activation; send compressed packets via an unreliable `ServerRpc` → host relays with `ObserversRpc` (exclude sender).
+- **Done when:** two Steam clients hear each other (non-positional).
+
+### P5.2 Positional playback
+- **Depends:** P5.1
+- **Do:** `Voice/VoicePlayback` per remote player: `DecompressVoice` → ring buffer → streaming `AudioClip` on a 3D `AudioSource` at the head; rolloff ~15 m; low-pass when a wall is between listener and speaker. Speaking indicator over the name tag.
+- **Done when:** voice gets quieter with distance and muffled through walls; no audible gaps at 150 ms simulated latency.
+
+### P5.3 PA system & desk phones
+- **Depends:** P5.2
+- **Do:** PA mic at reception (2D, global while held); desk phone call between two phones (2D between two players).
+- **Done when:** both work; voice settings (volume, PTT key, mute player) in a settings panel.
+
+> Voice requires Steam. In local Tugboat tests, voice is disabled with a clear on-screen notice.
+
+---
+
+## Phase 6 — Draw Your Worker *(ARCHITECTURE step 9)*
+
+### P6.1 Drawing tool
+- **Depends:** P0.2
+- **Do:** `Appearance/DrawingCanvas`: 256×256 `Texture2D`, brush (3 sizes), 12–16 colour palette, eraser, undo (≥ 20 steps), clear. uGUI screen opened from the lobby/main menu. Save/load PNG in `Application.persistentDataPath`.
+- **Done when:** drawing feels responsive at 60 fps; the drawing survives a restart.
+
+### P6.2 Paper head & appearance sync
+- **Depends:** P6.1
+- **Do:** replace the capsule head area with a flat "paper" face quad. `Appearance/AppearanceRegistry` (host): client submits PNG bytes (size cap 64 KB) via `ServerRpc`; host validates and broadcasts in chunks; late joiners receive all stored appearances. Apply as texture on the face.
+- **Done when:** 10 players' faces show correctly for everyone, including a late joiner.
+
+### P6.3 Safety settings
+- **Depends:** P6.2
+- **Do:** "Hide custom drawings" setting (local only, default faces), host kick from the lobby player list.
+- **Done when:** both work; documented in the settings screen.
+
+---
+
+## Phase 7 — Slack Off MVP *(ARCHITECTURE step 10)*
+
+### P7.1 Forbidden task set
+- **Depends:** P2.3, P3.4, P4.3
+- **Do:** implement as data (plus small mechanics where needed) — target 8:
+  - [ ] Power Nap (P1.4) · [ ] Microwave Fish (P2.3)
+  - [ ] Photocopy Your Face (copier, bright flash = noise + light)
+  - [ ] Steal the Stapler (capture-the-flag between team desks)
+  - [ ] Eat the "DO NOT EAT" Cake (contested)
+  - [ ] Sneak in Pizza (two-person heavy carry from reception)
+  - [ ] Arcade on the Work PC (short minigame; auto-alt-tab with Look Busy)
+  - [ ] Sticky-Note Prank (hold at a rival desk)
+- **Done when:** each task works over the network, scores, and can be caught.
+
+### P7.2 Real menus & settings
+- **Depends:** P3.5
+- **Do:** main menu (Host Steam / Join via invite / Local test / Customise / Settings / Quit), lobby screen (player list, teams, ready-up, host starts), pause menu, settings (mouse sensitivity, FOV, volumes, PTT key, hide drawings). Retire `DevMenu` (keep behind a debug key).
+- **Done when:** a new player can host, invite, play and quit without touching debug UI.
+
+### P7.3 Juice pass (greybox-level)
+- **Depends:** P7.1
+- **Do:** basic SFX (footsteps, snore, microwave ding, copier, Boss whistle), simple particle effects (stink cloud, confetti on results), camera shake on being caught.
+- **Done when:** every task and catch has audible/visual feedback.
+
+### P7.4 👤 Playtests
+- **Depends:** P7.1–P7.3
+- **Do:** run a **4-player** and a **10-player** Steam playtest; collect notes (fun, balance, bugs, network issues). Use FishNet's latency simulator (150 ms + 2 % loss) beforehand.
+- **Done when:** playtest notes saved to `docs/playtests/YYYY-MM-DD.md`; top issues turned into tasks here.
+
+---
+
+## Phase 8 — Work Week Co-op *(ARCHITECTURE step 11)* — outline
+
+Break into detailed tasks once the Slack Off MVP is playtested.
+
+- [ ] `WorkWeekMode`: single team, departments (IT / HR / Facilities / Admin, + Mailroom/Marketing at 6+), department merging for small lobbies (GDD §6).
+- [ ] Admin task board (ticket queue) as an `ITaskSource`; cross-department task chains (GDD §7 examples).
+- [ ] Daily quota, stars, warnings, five-day run, Friday finale (pick one: Big Pitch / Audit / CEO Visit — 👤 decision).
+- [ ] Chaos events (Wi-Fi outage, fish smell, all-hands meeting, power cut).
+- [ ] Hand-authored office level replacing the generated greybox.
+
+## Phase 9 — Toward Steam Release — outline
+
+- [ ] 👤 Pay the Steam Direct fee, create the App ID, replace `480` everywhere; set up the Steamworks store page.
+- [ ] Progression & save data (Promotion Points, job titles, unlocks) with Steam Cloud.
+- [ ] Dress-up cosmetics (slots: head / neck / body / held item) and unlock flow.
+- [ ] Achievements & rich presence.
+- [ ] Art pass: move to URP, paper-cutout character style, office art, animation.
+- [ ] Performance & 10-player soak tests (headless bots), crash reporting.
+- [ ] Trailer capture, Steam page assets, Early Access build pipeline (SteamPipe).
+
+---
+
+## Human Decisions Needed (from GDD §17)
+
+| Decision | Needed by |
+|---|---|
+| Team names: fixed (Accounts vs Marketing) or player-named? | P3.2 (placeholder OK) |
+| Is snitching fun or too mean? | after P4.5 playtest |
+| Friday finale for co-op | Phase 8 |
+| Failure state: "fired after 3 warnings" or endless? | Phase 8 |
+| Final game title | before Phase 9 store page |
+| Price / monetisation | Phase 9 |
+
+## Decisions Log
+
+Record choices made during implementation (date — decision — why).
+
+- 2026-11 — Built-in render pipeline for greybox; URP in the art pass — fewer setup failure points.
+- 2026-11 — Multipass (Tugboat + FishySteamworks) chosen at connect time — no inspector switching between local and Steam tests.
+- 2026-11 — FishySteamworks vendored into `Assets/ThirdParty` — upstream ships only a `.unitypackage`.

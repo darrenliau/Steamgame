@@ -1,0 +1,23 @@
+# Paper Pushers — Agent Notes
+
+Goofy online office party game (Unity 6, 1–10 players, Steam). Current focus: the **Slack Off** team-versus MVP.
+
+## Start here
+- **What to do next:** `docs/PLAN.md` — work the phases in order, tick checkboxes as tasks land.
+- Design: `docs/GDD.md` · Architecture & rules: `docs/ARCHITECTURE.md` · Opening/running the project: `docs/SETUP.md`.
+
+## Project facts
+- Unity project is in `PaperPushers/` (Unity 6 LTS, built-in render pipeline for now).
+- Networking: FishNet 4.7.4 (pinned in `Packages/manifest.json`), Multipass → Tugboat (local) + FishySteamworks (Steam). Steam API: Steamworks.NET 2025.165.0. Dev App ID 480 (`PaperPushers/steam_appid.txt`).
+- Our code: `PaperPushers/Assets/_Project/` — namespaces `PaperPushers.<Folder>`.
+- `Assets/ThirdParty/FishySteamworks` is vendored upstream code — avoid editing; note any change in its `VENDORED.txt`.
+- The dev scene, Player prefab and materials are **generated** by `Editor/DevSceneBuilder.cs` (menu *Paper Pushers → Setup → Build Dev Scene*). Extend the builder instead of hand-editing generated assets.
+
+## Rules
+- Host-authoritative gameplay: clients send `[ServerRpc]` requests, host validates. Only player movement is client-authoritative.
+- Persistent state → SyncVar/SyncList/SyncDictionary; one-off effects → Rpcs.
+- Content (tasks, items, cosmetics, modes, Boss tuning) → ScriptableObjects under `Assets/_Project/Data/`.
+- Gameplay code raises events; UI subscribes. No gameplay → UI calls.
+- Start/stop networking only via `ConnectionManager`.
+- Before committing: batch-mode compile must exit 0 and edit-mode tests must pass (commands in `docs/PLAN.md`). Commit `.meta` files; never commit `Library/`, `Temp/`, `Logs/`, `Builds/`.
+- Commit messages: `P<phase>.<task>: <summary>`.
