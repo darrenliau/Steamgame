@@ -47,7 +47,7 @@ namespace PaperPushers.Tests
             float deadline = Time.realtimeSinceStartup + TimeoutSeconds;
             while (Time.realtimeSinceStartup < deadline)
             {
-                players = Object.FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
+                players = Object.FindObjectsByType<PlayerController>();
                 // The server spawns the player a tick before the host's client processes the spawn
                 // and gains ownership, so wait for ownership rather than just existence.
                 if (cm.IsClientConnected && players.Length > 0 && players[0].IsOwner)

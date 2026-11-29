@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  Automated SETUP.md Checkpoint 2: two copies of the game on this PC, one hosting and one joining over
+  Automated SETUP.md Checkpoint 2 + Phase 1 over the network: two copies of the game on this PC, one hosting and one joining over
   Tugboat (localhost), both driven by bots. Checks the checkpoint from their logs and records video.
 
 .DESCRIPTION
   1. (Optional) builds the Windows player.
-  2. Starts a host bot, then a client bot 3 s later. The client leaves after 15 s.
-  3. Checks: both connect · both see 2 players · each owns exactly 1 player · exactly 1 camera each ·
+  2. Starts a host bot, then a client bot 3 s later. The client presses the Test Button, naps in the closet, then leaves at 22 s.
+  3. Checks: both connect · both see 2 players · each owns exactly 1 player · exactly 1 camera each · client uses the Test Button · both see the client's Power Nap progress · host sees it lying down · nap completes once · client gets the toast ·
      each sees the other move · name tags synced · host sees the client leave.
   4. Encodes host.mp4, client.mp4 and a side-by-side video (Unity editor must be closed).
 
@@ -54,11 +54,13 @@ $window = @('-screen-fullscreen', '0', '-screen-width', '960', '-screen-height',
 $hostLog = Join-Path $out 'host.log'
 $clientLog = Join-Path $out 'client.log'
 
+# Client timeline (its own clock; it starts ~3 s after the host): circle → press the Test Button at 6 s →
+# Power Nap in the closet from 8 s for 10 s → walk out... → Leave at 22 s.
 $hostArgs = @('-autohost', '-bot', 'circle-right', '-playername', (Q 'Host Bot'),
-              '-capture', (Q (Join-Path $out 'host')), '-quitAfter', '26', '-logFile', (Q $hostLog)) + $window
+              '-capture', (Q (Join-Path $out 'host')), '-quitAfter', '32', '-logFile', (Q $hostLog)) + $window
 $clientArgs = @('-autojoin', 'localhost', '-bot', 'circle-left', '-playername', (Q 'Client Bot'),
-                '-capture', (Q (Join-Path $out 'client')), '-leaveAfter', '15', '-quitAfter', '19',
-                '-logFile', (Q $clientLog)) + $window
+                '-capture', (Q (Join-Path $out 'client')), '-buttonAt', '6', '-napAt', '8', '-napFor', '10',
+                '-leaveAfter', '22', '-quitAfter', '26', '-logFile', (Q $clientLog)) + $window
 
 Write-Host 'Starting host bot...'
 $hostProc = Start-Process -FilePath $exe -ArgumentList $hostArgs -PassThru
@@ -82,16 +84,28 @@ function Get-Status([string]$log) {
         $inner = $h['others'].Trim('[', ']')
         if ($inner) {
             foreach ($o in $inner.Split(';')) {
-                if ($o -match '^(\d+):([^@]*)@\(([-\d.]+),([-\d.]+),([-\d.]+)\)$') {
+                if ($o -match '^(\d+):([^@]*)@\(([-\d.]+),([-\d.]+),([-\d.]+)\)(?:~(\w+))?$') {
                     $others += [pscustomobject]@{ Id = $Matches[1]; Name = $Matches[2]
-                        Pos = [double[]]@([double]$Matches[3], [double]$Matches[4], [double]$Matches[5]) }
+                        Pos = [double[]]@([double]$Matches[3], [double]$Matches[4], [double]$Matches[5])
+                        Pose = $Matches[6] }
+                }
+            }
+        }
+        $stations = @()
+        $sInner = if ($h['stations']) { $h['stations'].Trim('[', ']') } else { '' }
+        if ($sInner) {
+            foreach ($s in $sInner.Split(';')) {
+                $parts = $s.Split(':')
+                if ($parts.Count -eq 4) {
+                    $stations += [pscustomobject]@{ Name = $parts[0]; Task = $parts[1]
+                        Progress = [double]$parts[2]; Workers = [int]$parts[3] }
                 }
             }
         }
         [pscustomobject]@{
             T = [double]$h['t']; Connected = $h['connected'] -eq 'True'; Players = [int]$h['players']
             Owned = [int]$h['owned']; Cameras = [int]$h['cameras']; ServerClients = [int]$h['serverClients']
-            Others = $others
+            Others = $others; Stations = $stations
         }
     }
 }
@@ -148,10 +162,26 @@ $hostSeesName = @($hs | ForEach-Object { $_.Others } | Where-Object { $_.Name -e
 $clientSeesName = @($cs | ForEach-Object { $_.Others } | Where-Object { $_.Name -eq 'Host_Bot' }).Count -gt 0
 Check 'Name tags synced' ($hostSeesName -and $clientSeesName) "host sees 'Client Bot': $hostSeesName, client sees 'Host Bot': $clientSeesName"
 
-$afterLeave = @($hs | Where-Object { $_.T -gt 22 })
+# ---- Phase 1 over the network (client acts, host validates, both see it)
+$buttonUse = @(Select-String -Path $hostLog -Pattern '\[Interact\] Test Button used by client [1-9]')
+Check 'P1.1 Client uses Test Button (host logs it)' ($buttonUse.Count -ge 1) "$($buttonUse.Count) use(s) by a remote client in host log"
+
+$hostNap = @($hs | ForEach-Object { $_.Stations } | Where-Object { $_.Task -eq 'Power_Nap' -and $_.Progress -ge 0.3 -and $_.Workers -ge 1 })
+$clientNap = @($cs | ForEach-Object { $_.Stations } | Where-Object { $_.Task -eq 'Power_Nap' -and $_.Progress -ge 0.3 })
+$hostMax = ($hs | ForEach-Object { $_.Stations } | Where-Object { $_.Task -eq 'Power_Nap' } | Measure-Object Progress -Maximum).Maximum
+Check 'P1.3 Both see the nap progress bar' ($hostNap.Count -gt 0 -and $clientNap.Count -gt 0) ('host saw up to {0:P0}, client saw {1} lines >= 30%' -f $hostMax, $clientNap.Count)
+
+$sleeping = @($hs | ForEach-Object { $_.Others } | Where-Object { $_.Pose -eq 'Sleeping' })
+Check 'P1.4 Host sees the client lying down' ($sleeping.Count -gt 0) "$($sleeping.Count) host status lines with the client Sleeping"
+
+$completed = @(Select-String -Path $hostLog -Pattern 'EVENT t=[\d.]+ task-completed Power_Nap by [1-9]')
+Check 'P1.3 Nap completes once, credited to client' ($completed.Count -eq 1) "$($completed.Count) completion event(s) on host"
+Check 'P1.4 Client gets "+10 Slack Points"' (Test-Event $clientLog 'toast Power_Nap \+10') 'toast event in client log'
+
+$afterLeave = @($hs | Where-Object { $_.T -gt 29 })
 $leftOk = (Test-Event $hostLog 'peer-left') -and $afterLeave.Count -gt 0 -and
           (@($afterLeave | Where-Object { $_.Players -ne 1 -or $_.ServerClients -ne 1 }).Count -eq 0)
-Check 'Client Leave removes its capsule on host' $leftOk "host status after t=22: players=$(($afterLeave | ForEach-Object Players) -join ',')"
+Check 'Client Leave removes its capsule on host' $leftOk "host status after t=29: players=$(($afterLeave | ForEach-Object Players) -join ',')"
 
 $exceptions = @(Select-String -Path $hostLog, $clientLog -Pattern 'Exception' | Where-Object { $_.Line -notmatch 'RecordExceptions' })
 Check 'No exceptions in logs' ($exceptions.Count -eq 0) "$($exceptions.Count) exception lines"

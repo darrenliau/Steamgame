@@ -9,9 +9,13 @@ using FishNet.Object;
 using FishNet.Transporting;
 using FishNet.Transporting.Multipass;
 using FishNet.Transporting.Tugboat;
+using PaperPushers.AI;
+using PaperPushers.Interaction;
 using PaperPushers.Networking;
 using PaperPushers.Platform;
 using PaperPushers.Player;
+using PaperPushers.Tasks;
+using PaperPushers.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -31,12 +35,16 @@ namespace PaperPushers.EditorTools
         private const string MaterialsDir = Root + "/Materials";
         private const string PrefabsDir = Root + "/Prefabs";
         private const string ScenesDir = Root + "/Scenes";
+        private const string DataDir = Root + "/Data";
+        private const string TasksDataDir = DataDir + "/Tasks";
+        private const string PowerNapPath = TasksDataDir + "/PowerNap.asset";
         private const string PlayerPrefabPath = PrefabsDir + "/Player.prefab";
         private const string ScenePath = ScenesDir + "/Office_PaperclipCo.unity";
         private const int MaxPlayers = 10;
 
         private static Font _font;
         private static Material _fontMaterial;
+        private static TaskDefinition _powerNap;
         private static readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>();
 
         [MenuItem("Paper Pushers/Setup/Build Dev Scene", priority = 0)]
@@ -97,6 +105,7 @@ namespace PaperPushers.EditorTools
 
                 EditorUtility.DisplayProgressBar("Paper Pushers", "Creating materials…", 0.2f);
                 CreateMaterials();
+                _powerNap = EnsurePowerNapTask();
 
                 // New, still-unsaved scene: building the prefab here means FishNet doesn't assign
                 // the temporary Player object a scene id (which would break spawning).
@@ -139,7 +148,7 @@ namespace PaperPushers.EditorTools
 
         private static void EnsureFolders()
         {
-            foreach (string dir in new[] { MaterialsDir, PrefabsDir, ScenesDir })
+            foreach (string dir in new[] { MaterialsDir, PrefabsDir, ScenesDir, DataDir, TasksDataDir })
             {
                 if (AssetDatabase.IsValidFolder(dir))
                     continue;
@@ -169,6 +178,10 @@ namespace PaperPushers.EditorTools
             CreateMaterial("Boss", new Color(0.55f, 0.15f, 0.15f), shader);
             CreateMaterial("Player_Body", Color.white, shader);   // tinted per player at runtime
             CreateMaterial("Player_Nose", new Color(0.15f, 0.15f, 0.15f), shader);
+            CreateMaterial("Button", new Color(0.85f, 0.18f, 0.15f), shader);
+            CreateMaterial("Cardboard", new Color(0.76f, 0.60f, 0.40f), shader);
+            CreateMaterial("BarBack", new Color(0.12f, 0.12f, 0.14f), shader);
+            CreateMaterial("BarFill", new Color(0.35f, 0.85f, 0.40f), shader);
 
             // Depth-tested, front-face-only text for signs and name tags (see WorldText.shader).
             Shader textShader = Shader.Find("PaperPushers/World Text");
@@ -222,8 +235,12 @@ namespace PaperPushers.EditorTools
             cc.radius = 0.4f;
             cc.stepOffset = 0.35f;
 
-            GameObject body = Primitive(PrimitiveType.Capsule, "Body", root.transform, new Vector3(0f, 1f, 0f), new Vector3(0.8f, 1f, 0.8f), "Player_Body", keepCollider: false);
-            GameObject nose = Primitive(PrimitiveType.Cube, "Nose", root.transform, new Vector3(0f, 1.6f, 0.45f), new Vector3(0.2f, 0.2f, 0.3f), "Player_Nose", keepCollider: false);
+            // Body parts live under "Visual" so poses (e.g. lying down to nap) tilt only the looks,
+            // not the collider or the camera.
+            GameObject visual = new GameObject("Visual");
+            visual.transform.SetParent(root.transform, false);
+            GameObject body = Primitive(PrimitiveType.Capsule, "Body", visual.transform, new Vector3(0f, 1f, 0f), new Vector3(0.8f, 1f, 0.8f), "Player_Body", keepCollider: false);
+            GameObject nose = Primitive(PrimitiveType.Cube, "Nose", visual.transform, new Vector3(0f, 1.6f, 0.45f), new Vector3(0.2f, 0.2f, 0.3f), "Player_Nose", keepCollider: false);
 
             GameObject pivot = new GameObject("CameraPivot");
             pivot.transform.SetParent(root.transform, false);
@@ -254,6 +271,12 @@ namespace PaperPushers.EditorTools
             SetProperty(identity, "nameTag", p => p.objectReferenceValue = nameTag);
             SetArray(identity, "tintedRenderers", body.GetComponent<Renderer>());
 
+            Interactor interactor = root.AddComponent<Interactor>();
+            SetProperty(interactor, "eye", p => p.objectReferenceValue = pivot.transform);
+
+            PlayerPose pose = root.AddComponent<PlayerPose>();
+            SetProperty(pose, "visual", p => p.objectReferenceValue = visual.transform);
+
             // Spawned prefabs must never carry a scene id, or FishNet treats every copy as a scene object.
             root.GetComponent<NetworkObject>().SetSceneId(0);
 
@@ -276,12 +299,48 @@ namespace PaperPushers.EditorTools
             }
 
             BuildOffice();
+            BuildInteractables();
             Transform[] spawns = BuildSpawnPoints();
             BuildNetworking(playerPrefab, spawns);
+            BuildHud();
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
+            // Scene NetworkObjects (stations, buttons) need scene ids, which need the scene's saved path.
+            AssignSceneIds(scene);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        }
+
+        /// <summary>
+        /// Runs FishNet's scene-id generator. It's internal and normally triggered by an editor callback that
+        /// doesn't fire for a scene built and saved in one go (batch mode), leaving ids at 0 — and scene objects
+        /// with id 0 never sync. Same as Fish-Networking → Utility → Reserialize NetworkObjects → Scenes.
+        /// </summary>
+        private static void AssignSceneIds(Scene scene)
+        {
+            var method = typeof(NetworkObject).GetMethod("CreateSceneId",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public,
+                null, new[] { typeof(Scene), typeof(bool), typeof(int).MakeByRefType() }, null);
+            if (method == null)
+            {
+                Debug.LogError("[Setup] FishNet's NetworkObject.CreateSceneId(Scene, bool, out int) wasn't found (FishNet version changed?). " +
+                               "Run Fish-Networking → Utility → Reserialize NetworkObjects → Scenes by hand.");
+                return;
+            }
+            object[] args = { scene, true, 0 };
+            method.Invoke(null, args);
+            Debug.Log($"[Setup] Assigned scene ids to {args[2]} NetworkObject(s).");
+
+            foreach (GameObject rootGo in scene.GetRootGameObjects())
+            {
+                foreach (NetworkObject nob in rootGo.GetComponentsInChildren<NetworkObject>(true))
+                {
+                    if (!nob.IsSceneObject)
+                        Debug.LogError($"[Setup] {nob.name} still has no scene id — it won't sync.");
+                }
+            }
         }
 
         /// <summary>Greybox of "Paperclip &amp; Co." (GDD §12): open plan, meeting room, boss office, break room, supply closet.</summary>
@@ -402,9 +461,155 @@ namespace PaperPushers.EditorTools
 
             nmGo.AddComponent<DevMenu>();
 
+            TaskSystem tasks = nmGo.AddComponent<TaskSystem>();
+            if (_powerNap != null)
+                SetArray(tasks, "availableTasks", _powerNap);
+
             GameObject steamGo = new GameObject("Steam");
             steamGo.AddComponent<SteamBootstrap>();
             steamGo.AddComponent<SteamLobby>();
+        }
+
+        // ------------------------------------------------------------------ data (P1)
+
+        /// <summary>Creates Data/Tasks/PowerNap.asset if missing. Never overwrites — designers may have tuned it.</summary>
+        private static TaskDefinition EnsurePowerNapTask()
+        {
+            TaskDefinition existing = AssetDatabase.LoadAssetAtPath<TaskDefinition>(PowerNapPath);
+            if (existing != null)
+                return existing;
+
+            TaskDefinition def = TaskDefinition.Create(
+                id: "power_nap", displayName: "Power Nap", points: 10, isForbidden: true,
+                noise: new NoiseProfile(NoiseType.Snore, 0.4f, 2f), workPose: PoseType.Sleeping,
+                new TaskStep(StationType.Closet, holdDuration: 8f));
+            AssetDatabase.CreateAsset(def, PowerNapPath);
+            return def;
+        }
+
+        // ------------------------------------------------------------------ interactables (P1)
+
+        private static void BuildInteractables()
+        {
+            Transform parent = new GameObject("Interactables").transform;
+
+            // P1.1 Test Button near spawn: logs on the host when used.
+            GameObject button = Box("TestButton", parent, new Vector3(-4.5f, 0.55f, -9f), new Vector3(0.6f, 1.1f, 0.6f), "Button");
+            button.isStatic = false;
+            button.AddComponent<NetworkObject>();
+            DebugInteractable debug = button.AddComponent<DebugInteractable>();
+            TextMesh counter = CreateText("TestButton_Label", parent, new Vector3(-4.5f, 1.55f, -9f), "Test Button", 0.03f, new Color(0.1f, 0.1f, 0.15f));
+            counter.gameObject.AddComponent<Billboard>();
+            SetProperty(debug, "counterText", p => p.objectReferenceValue = counter);
+            StandPoint(button.transform, new Vector3(-4.5f, 0.08f, -7.9f), 180f);
+
+            // P1.4 Power Nap spot: a cardboard box fort in the supply closet.
+            GameObject fort = Box("NapSpot_BoxFort", parent, new Vector3(-16.2f, 0.4f, -14f), new Vector3(1.4f, 0.8f, 1f), "Cardboard");
+            fort.isStatic = false;
+            fort.AddComponent<NetworkObject>();
+            TaskStation station = fort.AddComponent<TaskStation>();
+            SetProperty(station, "stationType", p => p.intValue = (int)StationType.Closet);
+            SetProperty(station, "displayName", p => p.stringValue = "Box Fort");
+            StandPoint(fort.transform, new Vector3(-16.2f, 0.08f, -12.3f), 180f);
+            BuildProgressView(parent, station, new Vector3(-16.2f, 1.7f, -14f));
+        }
+
+        /// <summary>Where bots/tests stand to use something (child named "StandPoint", facing it).</summary>
+        private static void StandPoint(Transform target, Vector3 worldPosition, float yaw)
+        {
+            Transform t = new GameObject("StandPoint").transform;
+            t.SetParent(target, false);
+            t.SetPositionAndRotation(worldPosition, Quaternion.Euler(0f, yaw, 0f));
+        }
+
+        private static void BuildProgressView(Transform parent, TaskStation station, Vector3 position)
+        {
+            const float width = 1f;
+            Transform holder = new GameObject($"{station.name}_ProgressView").transform;
+            holder.SetParent(parent, false);
+            holder.position = position;
+
+            GameObject display = new GameObject("Display");
+            display.transform.SetParent(holder, false);
+            TextMesh label = CreateText("Label", display.transform, new Vector3(0f, 0.18f, 0f), "Task", 0.025f, new Color(0.1f, 0.1f, 0.15f));
+            GameObject back = Box("BarBack", display.transform, Vector3.zero, new Vector3(width, 0.09f, 0.02f), "BarBack", keepCollider: false);
+            GameObject fill = Box("BarFill", display.transform, new Vector3(0f, 0f, -0.02f), new Vector3(width, 0.06f, 0.02f), "BarFill", keepCollider: false);
+            back.isStatic = false;
+            fill.isStatic = false;
+            display.SetActive(false);
+
+            StationProgressView view = holder.gameObject.AddComponent<StationProgressView>();
+            SetProperty(view, "station", p => p.objectReferenceValue = station);
+            SetProperty(view, "root", p => p.objectReferenceValue = display);
+            SetProperty(view, "label", p => p.objectReferenceValue = label);
+            SetProperty(view, "fill", p => p.objectReferenceValue = fill.transform);
+            SetProperty(view, "barWidth", p => p.floatValue = width);
+        }
+
+        // ------------------------------------------------------------------ HUD (P1)
+
+        private static void BuildHud()
+        {
+            var hud = new GameObject("HUD", typeof(RectTransform));
+            Canvas canvas = hud.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay; // switched to Screen Space – Camera at runtime
+            var scaler = hud.AddComponent<UnityEngine.UI.CanvasScaler>();
+            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280f, 720f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            Sprite knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+
+            UnityEngine.UI.Image crosshair = UiImage("Crosshair", hud.transform, knob, new Vector2(0f, 0f), new Vector2(6f, 6f), new Color(1f, 1f, 1f, 0.7f));
+            crosshair.raycastTarget = false;
+
+            UnityEngine.UI.Image ring = UiImage("ProgressRing", hud.transform, knob, Vector2.zero, new Vector2(70f, 70f), new Color(0.35f, 0.85f, 0.40f, 0.9f));
+            ring.type = UnityEngine.UI.Image.Type.Filled;
+            ring.fillMethod = UnityEngine.UI.Image.FillMethod.Radial360;
+            ring.fillOrigin = (int)UnityEngine.UI.Image.Origin360.Top;
+            ring.fillClockwise = true;
+
+            UnityEngine.UI.Text prompt = UiText("Prompt", hud.transform, new Vector2(0f, -80f), new Vector2(700f, 44f), 28, Color.white);
+            UnityEngine.UI.Text toast = UiText("Toast", hud.transform, new Vector2(0f, 200f), new Vector2(900f, 60f), 40, new Color(1f, 0.85f, 0.25f));
+
+            InteractionHud view = hud.AddComponent<InteractionHud>();
+            SetProperty(view, "canvas", p => p.objectReferenceValue = canvas);
+            SetProperty(view, "promptText", p => p.objectReferenceValue = prompt);
+            SetProperty(view, "progressRing", p => p.objectReferenceValue = ring);
+            SetProperty(view, "toastText", p => p.objectReferenceValue = toast);
+        }
+
+        private static UnityEngine.UI.Text UiText(string name, Transform parent, Vector2 position, Vector2 size, int fontSize, Color colour)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchoredPosition = position;
+            rt.sizeDelta = size;
+            UnityEngine.UI.Text text = go.AddComponent<UnityEngine.UI.Text>();
+            text.font = _font;
+            text.fontSize = fontSize;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = colour;
+            text.raycastTarget = false;
+            UnityEngine.UI.Outline outline = go.AddComponent<UnityEngine.UI.Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            outline.effectDistance = new Vector2(2f, -2f);
+            return text;
+        }
+
+        private static UnityEngine.UI.Image UiImage(string name, Transform parent, Sprite sprite, Vector2 position, Vector2 size, Color colour)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchoredPosition = position;
+            rt.sizeDelta = size;
+            UnityEngine.UI.Image image = go.AddComponent<UnityEngine.UI.Image>();
+            image.sprite = sprite;
+            image.color = colour;
+            image.raycastTarget = false;
+            return image;
         }
 
         // ------------------------------------------------------------------ helpers

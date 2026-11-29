@@ -200,10 +200,10 @@ Tasks are tickets on the Admin board. Each lists the departments involved, a dea
 ## 9. Characters & Customisation *(key feature)*
 
 ### Art direction
-Characters are **flat paper cutout office workers** with blank paper heads. The look is deliberately simple:
-- Makes player drawings feel native, not tacked on
-- Cheap to animate and model for a solo developer
-- Naturally funny (paper flapping, crumpling when knocked over)
+*Decided 2026-11-29 (replaces the earlier paper-cutout plan):* characters are **stylised low-poly 3D humans** — office workers and the Boss with full human bodies and humanoid animations that match what they're doing (idle, walk, run, jump, nap, press, type, carry; the Boss patrols, investigates, points, lectures).
+- Reads instantly as "people in an office"; physical comedy comes from the animations
+- One shared humanoid rig → any animation works on any character (cheap to extend)
+- Player drawings still go on the face as a decal (P6), so self-expression stays
 
 ### Draw-your-own
 | Canvas | Details |
@@ -314,12 +314,12 @@ The goal of the MVP is to answer one question: **is this fun with friends?**
 | Solo scope creep | Strict MVP list; every feature must serve a pillar |
 | Offensive user drawings | Hide-drawings toggle, host kick/ban, no public gallery |
 | Fun depends on a full lobby | Department merging for small lobbies; solo mode |
-| Art workload | Paper cutout style is cheap; reuse a small set of animations |
+| Art workload | Free CC0 low-poly humans on one humanoid rig; reuse a shared animation set across all characters |
 
 ## 17. Open Questions
 
 - [x] **Engine:** Unity 6 LTS (decided).
-- [ ] **Character style:** confirm paper cutout direction (vs. blocky/jelly alternatives).
+- [x] **Character style:** stylised low-poly 3D humans with humanoid animation (decided 2026-11-29; replaces paper cutouts).
 - [ ] **Final title:** "Paper Pushers" is a placeholder.
 - [ ] **Which mode is the MVP?** Slack Off may be faster to prototype (no department dependency chains) and is easier to pitch in a trailer; Work Week is the deeper co-op experience.
 - [ ] **Friday finale (co-op):** The Big Pitch, The Audit, The CEO Visit — or rotate between them?

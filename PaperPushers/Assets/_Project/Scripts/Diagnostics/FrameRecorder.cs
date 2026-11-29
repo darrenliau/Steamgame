@@ -83,6 +83,14 @@ namespace PaperPushers.Diagnostics
                 StartCoroutine(ShotRoutine(name));
         }
 
+        /// <summary>Save a named screenshot rendered from another camera (e.g. a test "CCTV" view). Works on disabled cameras.</summary>
+        public void ShotFrom(Camera camera, string name)
+        {
+            byte[] png = RenderCamera(camera);
+            if (png != null)
+                File.WriteAllBytes(Path.Combine(Directory, "shots", name + ".png"), png);
+        }
+
         private IEnumerator ShotRoutine(string name)
         {
             yield return EndOfFrame;
@@ -139,9 +147,10 @@ namespace PaperPushers.Diagnostics
             }
         }
 
-        private byte[] CaptureMainCamera()
+        private byte[] CaptureMainCamera() => RenderCamera(Camera.main);
+
+        private byte[] RenderCamera(Camera cam)
         {
-            Camera cam = Camera.main;
             if (cam == null)
                 return null;
 

@@ -18,6 +18,8 @@ namespace PaperPushers.Player
         bool Sprint { get; }
         bool JumpPressed { get; }
         bool ToggleViewPressed { get; }
+        bool InteractHeld { get; }
+        bool InteractPressed { get; }
     }
 
     /// <summary>
@@ -83,6 +85,9 @@ namespace PaperPushers.Player
         public static bool Sprint => Override != null ? Override.Sprint : IsHeld(KeyCode.LeftShift);
         public static bool JumpPressed => Override != null ? Override.JumpPressed : WasPressed(KeyCode.Space);
         public static bool ToggleViewPressed => Override != null ? Override.ToggleViewPressed : WasPressed(KeyCode.V);
+        public static bool InteractHeld => Override != null ? Override.InteractHeld : IsHeld(KeyCode.E);
+        public static bool InteractPressed => Override != null ? Override.InteractPressed : WasPressed(KeyCode.E);
+        public static bool DropPressed => WasPressed(KeyCode.Q);
         public static bool EscapePressed => WasPressed(KeyCode.Escape);
         public static bool ToggleMenuPressed => WasPressed(KeyCode.F1);
 
@@ -130,6 +135,8 @@ namespace PaperPushers.Player
                 case KeyCode.S: return InputKey.S;
                 case KeyCode.D: return InputKey.D;
                 case KeyCode.V: return InputKey.V;
+                case KeyCode.E: return InputKey.E;
+                case KeyCode.Q: return InputKey.Q;
                 case KeyCode.Space: return InputKey.Space;
                 case KeyCode.LeftShift: return InputKey.LeftShift;
                 case KeyCode.Escape: return InputKey.Escape;

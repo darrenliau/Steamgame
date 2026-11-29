@@ -6,7 +6,8 @@
         "GameKit.Dependencies",
         "com.rlabrecque.steamworks.net",
         "FishySteamworks",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

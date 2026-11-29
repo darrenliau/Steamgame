@@ -94,6 +94,42 @@ namespace PaperPushers.Player
             HandleMovement();
         }
 
+        private void LateUpdate()
+        {
+            if (IsOwner && _thirdPerson)
+                KeepThirdPersonCameraOutOfWalls();
+        }
+
+        /// <summary>
+        /// Pull the third-person camera in front of any wall between the head and its usual spot,
+        /// so tight rooms (the supply closet) don't put the camera outside the room.
+        /// </summary>
+        private void KeepThirdPersonCameraOutOfWalls()
+        {
+            const float radius = 0.2f;
+            const float margin = 0.05f;
+            Vector3 origin = cameraPivot.position;
+            Vector3 desired = cameraPivot.TransformPoint(thirdPersonOffset);
+            Vector3 toCam = desired - origin;
+            float distance = toCam.magnitude;
+            if (distance < 0.001f)
+                return;
+            Vector3 dir = toCam / distance;
+
+            float allowed = distance;
+            int hits = Physics.SphereCastNonAlloc(origin, radius, dir, _camHits, distance, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits; i++)
+            {
+                if (_camHits[i].collider.transform.IsChildOf(transform))
+                    continue; // our own body
+                if (_camHits[i].distance < allowed)
+                    allowed = Mathf.Max(0f, _camHits[i].distance - margin);
+            }
+            playerCamera.transform.position = origin + dir * allowed;
+        }
+
+        private readonly RaycastHit[] _camHits = new RaycastHit[8];
+
         private void HandleCursorAndView()
         {
             if (PlayerInputReader.EscapePressed)

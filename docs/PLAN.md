@@ -104,13 +104,13 @@ The code for milestones 1–3 was written without a Unity compiler. It was then 
 - **Depends:** P0.2
 - **Do:** SETUP.md Checkpoint 2 (Multiplayer Play Mode) yourself. Prepare a Windows build for Checkpoint 3 and ask the human to run the two-PC Steam test.
 - **Done when:** Checkpoints 2 and 3 pass. Record any fixes in SETUP.md troubleshooting.
-- **Status (2026-11-29):** Windows build ready in `PaperPushers/Builds/Windows/` (git-ignored; `steam_appid.txt` and `steam_api64.dll` included). Build command: `"<UnityEditor>" -batchmode -nographics -projectPath PaperPushers -buildTarget Win64 -buildWindows64Player Builds/Windows/PaperPushers.exe -quit -logFile -` (the path is relative to `PaperPushers/`). ✅ **Checkpoint 2 automated** by `Tools/run-checkpoint2.ps1`: two builds on one PC (host + client bots via `AutoPilot`), 11 log checks all pass (connect, see 2 players, own exactly 1, one camera each, see each other move, names synced, Leave removes the capsule, no exceptions) + side-by-side video. 👤 **Remaining: Checkpoint 3** (Steam) needs two PCs with two Steam accounts that are friends — can't be automated on one PC.
+- **Status (2026-11-29):** Windows build ready in `PaperPushers/Builds/Windows/` (git-ignored; `steam_appid.txt` and `steam_api64.dll` included). Build command: `"<UnityEditor>" -batchmode -nographics -projectPath PaperPushers -buildTarget Win64 -buildWindows64Player Builds/Windows/PaperPushers.exe -quit -logFile -` (the path is relative to `PaperPushers/`). ✅ **Checkpoint 2 automated** by `Tools/run-checkpoint2.ps1`: two builds on one PC (host + client bots via `AutoPilot`), 11 log checks all pass (connect, see 2 players, own exactly 1, one camera each, see each other move, names synced, Leave removes the capsule, no exceptions) + side-by-side video. 👤 **Remaining: Checkpoint 3** (Steam) needs two PCs with two Steam accounts that are friends — can't be automated on one PC. **Deferred by the human to the end of the plan (2026-11-29); carry on with Phase 1+.**
 
 ---
 
 ## Phase 1 — Interaction & Tasks *(ARCHITECTURE step 4)*
 
-### P1.1 Interaction core
+### P1.1 ✅ Interaction core
 - **Depends:** P0.2
 - **Do:**
   - `Interaction/IInteractable.cs`: `bool CanInteract(PlayerRef)`, `string GetPrompt(PlayerRef)`, `InteractionKind Kind` (Press / Hold), `float HoldDuration`.
@@ -121,12 +121,12 @@ The code for milestones 1–3 was written without a Unity compiler. It was then 
 - **Done when:** a test cube with a dummy `IInteractable` logs on the host when used from either client; out-of-range requests are rejected.
 - **Tests:** range/LOS validation as pure functions.
 
-### P1.2 Task data model
+### P1.2 ✅ Task data model
 - **Depends:** P0.3
 - **Do:** `Tasks/TaskDefinition` (ScriptableObject: id, displayName, points, isForbidden, steps[], playersRequired, noise profile), `TaskStep` (station type, required item, hold duration, players required), `ItemDefinition` stub (id, flags: contraband, smelly, heavy). Create `Assets/_Project/Data/Tasks/`.
 - **Done when:** assets can be created via *Create → Paper Pushers → …*; unit tests validate definitions (no empty steps, positive durations).
 
-### P1.3 Task stations & runtime
+### P1.3 ✅ Task stations & runtime
 - **Depends:** P1.1, P1.2
 - **Do:**
   - `Tasks/TaskStation` (`NetworkBehaviour`, implements `IInteractable`): has a `StationType`; reports "player X working for Δt".
@@ -136,10 +136,17 @@ The code for milestones 1–3 was written without a Unity compiler. It was then 
 - **Done when:** two clients can both see one player's progress bar on a station; completion fires exactly once on the host.
 - **Tests:** `TaskInstance` progression logic (pure C#): single step, multi-step, multi-player, interruption.
 
-### P1.4 First task — Power Nap
+### P1.4 ✅ First task — Power Nap
 - **Depends:** P1.3
 - **Do:** `PowerNap` TaskDefinition (hold 8 s in the supply closet, low points, emits periodic "snore" noise — just log noise until P4). Add a `Closet` station to `DevSceneBuilder`. Player plays a "sleeping" pose (tilt the capsule) while napping.
 - **Done when:** nap completes from host and client; temporary on-screen "+10 Slack Points" message.
+
+**Phase 1 status (2026-11-29):** all four tasks done and verified.
+- Code: `Interaction/` (IInteractable, Interactor, InteractionRules, DebugInteractable, ItemDefinition stub), `Tasks/` (TaskDefinition/TaskStep/NoiseProfile, TaskInstance, TaskSystem, TaskStation), `AI/NoiseSystem` (logs only), `Player/PlayerPose`, `UI/` (InteractionHud, StationProgressView, Billboard). Data: `Data/Tasks/PowerNap.asset` (builder creates it only if missing).
+- Edit-mode: `InteractionRulesTests`, `TaskDefinitionTests` (incl. every asset in `Data/` validates), `TaskInstanceTests` (single/multi-step, multi-player, grace + decay, completes once) — 31/31.
+- Play-mode `Phase1InteractionTests` (host, simulated input, video `Captures/Phase1`): Test Button via E, host rejects a 6.8 m request, Power Nap 50% → interruption keeps progress → completes exactly once → toast; pose Sleeping while napping.
+- `Tools/run-checkpoint2.ps1` (two builds): client presses the Test Button (host logs it), host and client both see the nap bar, host sees the client Sleeping, completion credited to the client once, client gets "+10 Slack Points" — 16/16 checks.
+- Fixed along the way: FishNet scene ids weren't assigned in batch builds (builder now runs FishNet's generator); third-person camera now pulls in front of walls.
 
 ---
 
@@ -345,3 +352,6 @@ Record choices made during implementation (date — decision — why).
 - 2026-11-29 — Automated testing = Unity Test Framework + Input System `InputTestFixture` (in-engine input simulation) and command-line `AutoPilot` bots in real builds, with `FrameRecorder` + `CaptureEncoder` (Unity's built-in `MediaEncoder`, no ffmpeg) for videos/screenshots. AltTester (external Playwright-style driver) deferred until real menus exist (P7.2).
 - 2026-11-29 — `PlayerController.LocalCursorCaptured` is our own flag, not `Cursor.lockState` — the OS can't lock a cursor without a window (batch tests), and bots keep the OS cursor free.
 - 2026-11-29 — Sign/name-tag text uses `PaperPushers/World Text` (depth-tested, front face only) instead of Unity's GUI/Text shader, which drew through walls and showed mirrored back labels.
+- 2026-11-29 — **Character style (human decision): stylised low-poly 3D humans** with humanoid animations for players and the Boss, replacing GDD §9's flat paper cutouts. Drawn faces (P6) go on the head as a face decal. Asset source: free CC0 packs (downloads approved case by case).
+- 2026-11-29 — Phase 1: tasks are offered from `TaskSystem.availableTasks` until game modes hand them out (P3.4); `TaskDefinition` has no task-level `playersRequired` (it's per step). Station progress is synced via SyncVars on `TaskStation`; completion toast is a TargetRpc → static event → HUD.
+- 2026-11-29 — `DevSceneBuilder` calls FishNet's internal `NetworkObject.CreateSceneId` by reflection after saving: batch-built scenes otherwise keep scene ids at 0 and scene objects never sync.

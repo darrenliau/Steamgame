@@ -74,7 +74,7 @@ namespace PaperPushers.Tests
             PlayerController player = null;
             for (int i = 0; i < Fps * 5 && player == null; i++)
             {
-                foreach (PlayerController p in Object.FindObjectsByType<PlayerController>(FindObjectsSortMode.None))
+                foreach (PlayerController p in Object.FindObjectsByType<PlayerController>())
                 {
                     if (p.IsOwner)
                         player = p;
@@ -166,7 +166,7 @@ namespace PaperPushers.Tests
             yield return Frames(10);
             Assert.That(cm.IsBusy, Is.False, "Leave should stop networking");
             Assert.That(overview.gameObject.activeInHierarchy, Is.True, "overview camera should come back after leaving");
-            Assert.That(Object.FindObjectsByType<PlayerController>(FindObjectsSortMode.None), Is.Empty, "player should despawn");
+            Assert.That(Object.FindObjectsByType<PlayerController>(), Is.Empty, "player should despawn");
             _recorder.Shot("08-left-back-to-overview");
             yield return Frames(10);
         }

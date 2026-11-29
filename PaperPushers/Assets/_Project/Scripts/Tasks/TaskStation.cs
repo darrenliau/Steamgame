@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+using FishNet.Connection;
+using FishNet.Object;
+using FishNet.Object.Synchronizing;
+using PaperPushers.Interaction;
+using PaperPushers.Player;
+using UnityEngine;
+
+namespace PaperPushers.Tasks
+{
+    /// <summary>
+    /// A place in the level where task steps happen (closet, copier, microwave…). Hold E to work here.
+    /// Knows nothing about specific tasks: it reports which players worked on it this frame to the
+    /// <see cref="TaskSystem"/>, and shows the synced progress the host gives it.
+    /// </summary>
+    public class TaskStation : NetworkBehaviour, IInteractable
+    {
+        [SerializeField] private StationType stationType = StationType.Desk;
+        [SerializeField] private string displayName = "Station";
+
+        // Synced display state so every client can show the progress bar.
+        private readonly SyncVar<string> _taskName = new SyncVar<string>(string.Empty);
+        private readonly SyncVar<float> _progress = new SyncVar<float>(0f);
+        private readonly SyncVar<int> _workers = new SyncVar<int>(0);
+
+        // Host only.
+        private readonly HashSet<Interactor> _holders = new HashSet<Interactor>();
+        private readonly HashSet<int> _workersThisFrame = new HashSet<int>();
+        private bool _waitForRelease; // after completing, don't restart until everyone lets go of E
+
+        public StationType Type => stationType;
+        public string DisplayName => displayName;
+        /// <summary>Name of the task in progress here (empty if none).</summary>
+        public string TaskName => _taskName.Value;
+        public float Progress01 => _progress.Value;
+        public int WorkerCount => _workers.Value;
+
+        /// <summary>Raised on every client (and host) when the synced display changes. UI listens.</summary>
+        public event Action DisplayChanged;
+
+        /// <summary>Raised on the client whose player completed a task here: (task name, points).</summary>
+        public static event Action<string, int> LocalTaskCompleted;
+
+        private void Awake()
+        {
+            _taskName.OnChange += (_, __, ___) => DisplayChanged?.Invoke();
+            _progress.OnChange += (_, __, ___) => DisplayChanged?.Invoke();
+            _workers.OnChange += (_, __, ___) => DisplayChanged?.Invoke();
+        }
+
+        public override void OnStopServer()
+        {
+            base.OnStopServer();
+            foreach (Interactor i in _holders)
+                SetPose(i, PoseType.Normal);
+            _holders.Clear();
+            _workersThisFrame.Clear();
+            TaskSystem.Instance?.ServerStationStopped(this);
+        }
+
+        // ------------------------------------------------------------------ IInteractable
+
+        public InteractionKind Kind => InteractionKind.Hold;
+
+        public bool CanInteract(Interactor who) => CurrentTask() != null;
+
+        public string GetPrompt(Interactor who)
+        {
+            TaskDefinition def = CurrentTask();
+            return def != null ? def.DisplayName : displayName;
+        }
+
+        public bool TryGetProgress(Interactor who, out float progress01)
+        {
+            progress01 = _progress.Value;
+            return true;
+        }
+
+        public void ServerInteract(Interactor who) { }
+
+        public void ServerHoldBegin(Interactor who)
+        {
+            _holders.Add(who);
+            if (!_waitForRelease)
+                SetPose(who, CurrentTask()?.WorkPose ?? PoseType.Normal);
+        }
+
+        public void ServerHoldTick(Interactor who, float deltaTime)
+        {
+            if (!_waitForRelease)
+                _workersThisFrame.Add(who.OwnerId);
+        }
+
+        public void ServerHoldEnd(Interactor who)
+        {
+            _holders.Remove(who);
+            SetPose(who, PoseType.Normal);
+            if (_holders.Count == 0)
+                _waitForRelease = false;
+        }
+
+        // ------------------------------------------------------------------ host
+
+        private void LateUpdate()
+        {
+            if (!IsServerInitialized || TaskSystem.Instance == null)
+                return;
+            if (_workersThisFrame.Count > 0)
+                TaskSystem.Instance.ServerWork(this, _workersThisFrame, Time.deltaTime);
+            else
+                TaskSystem.Instance.ServerIdle(this, Time.deltaTime);
+            _workersThisFrame.Clear();
+        }
+
+        /// <summary>Host: update what everyone sees on this station's progress bar.</summary>
+        internal void ServerShow(string taskName, float progress01, int workers)
+        {
+            string name = taskName ?? string.Empty;
+            if (_taskName.Value != name)
+                _taskName.Value = name;
+            // Don't flood the network with tiny changes; always send 0 and 1 exactly.
+            if (Mathf.Abs(_progress.Value - progress01) >= 0.01f || progress01 <= 0f || progress01 >= 1f)
+            {
+                if (!Mathf.Approximately(_progress.Value, progress01))
+                    _progress.Value = progress01;
+            }
+            if (_workers.Value != workers)
+                _workers.Value = workers;
+        }
+
+        /// <summary>Host: a task finished here. Tell the contributors and stand everyone up.</summary>
+        internal void ServerNotifyCompleted(TaskInstance task)
+        {
+            _waitForRelease = _holders.Count > 0;
+            foreach (Interactor i in _holders)
+                SetPose(i, PoseType.Normal);
+
+            foreach (int clientId in task.Contributors)
+            {
+                if (NetworkManager.ServerManager.Clients.TryGetValue(clientId, out NetworkConnection conn))
+                    RpcTaskCompleted(conn, task.Definition.DisplayName, task.Definition.Points);
+            }
+        }
+
+        [TargetRpc]
+        private void RpcTaskCompleted(NetworkConnection conn, string taskName, int points)
+        {
+            LocalTaskCompleted?.Invoke(taskName, points);
+        }
+
+        private TaskDefinition CurrentTask()
+        {
+            if (!string.IsNullOrEmpty(_taskName.Value) && TaskSystem.Instance != null)
+            {
+                foreach (TaskDefinition def in TaskSystem.Instance.AvailableTasks)
+                {
+                    if (def != null && def.DisplayName == _taskName.Value)
+                        return def;
+                }
+            }
+            return TaskSystem.Instance != null ? TaskSystem.Instance.FindTaskFor(stationType) : null;
+        }
+
+        private static void SetPose(Interactor who, PoseType pose)
+        {
+            if (who == null)
+                return;
+            PlayerPose p = who.GetComponent<PlayerPose>();
+            if (p != null && p.Pose != pose)
+                p.ServerSetPose(pose);
+        }
+    }
+}
