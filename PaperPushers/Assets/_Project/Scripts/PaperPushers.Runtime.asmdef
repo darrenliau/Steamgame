@@ -1,0 +1,20 @@
+{
+    "name": "PaperPushers.Runtime",
+    "rootNamespace": "PaperPushers",
+    "references": [
+        "FishNet.Runtime",
+        "GameKit.Dependencies",
+        "com.rlabrecque.steamworks.net",
+        "FishySteamworks",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

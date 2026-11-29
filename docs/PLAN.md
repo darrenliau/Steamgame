@@ -75,7 +75,7 @@ The code for milestones 1–3 was written without a Unity compiler. It was then 
 - **Do:** Run *Paper Pushers → Setup → Build Dev Scene*. Fix any `[Setup]` errors (e.g. a changed serialized field name). Play → Host → walk around.
 - **Done when:** SETUP.md Checkpoint 1 passes; re-running the builder produces no errors; generated scene/prefab/materials committed.
 
-### P0.3 Assembly definitions + test framework
+### P0.3 ✅ Assembly definitions + test framework
 - **Depends:** P0.1
 - **Do:**
   - Add `com.unity.test-framework` via Package Manager.
@@ -327,3 +327,4 @@ Record choices made during implementation (date — decision — why).
 - 2026-11-29 — Unity **6000.6.11f1** (6.6) instead of a 6.x LTS — it's what Hub installed; 6.7 will be the next LTS, so upgrade then.
 - 2026-11-29 — FishNet pinned to **4.7.3**, not 4.7.4 — the public 4.7.4 tag ships Pro-only code in `Plugins/Yak/Core/ClientSocket.cs` and doesn't compile. Every API we use exists in 4.7.3. Re-check when 4.7.5+ is out.
 - 2026-11-29 — *Active Input Handling* = Input System only (`activeInputHandler: 1`) — matches ARCHITECTURE.md; batch-mode never shows Unity's "enable backends?" prompt, so it's set in `ProjectSettings.asset`.
+- 2026-11-29 — Removed packages Unity's new-project template added on first open (Purchasing, Analytics, Version Control, 2D, Timeline, XR legacy input, Multiplayer Center); kept AI Navigation for P4.1. Input System is 1.20.1 (Unity 6.6 upgraded it from 1.11.2).

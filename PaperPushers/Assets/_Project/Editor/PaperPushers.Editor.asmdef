@@ -1,0 +1,23 @@
+{
+    "name": "PaperPushers.Editor",
+    "rootNamespace": "PaperPushers.EditorTools",
+    "references": [
+        "PaperPushers.Runtime",
+        "FishNet.Runtime",
+        "GameKit.Dependencies",
+        "com.rlabrecque.steamworks.net",
+        "FishySteamworks",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
