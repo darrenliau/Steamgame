@@ -4,5 +4,8 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/_Project/Scenes/Office_PaperclipCo.unity
+    guid: 6bb5d5356ef1cfa4e9efaa40cf42d965
   m_configObjects: {}

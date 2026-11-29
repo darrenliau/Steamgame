@@ -38,12 +38,18 @@
 # Compile check (exit code ≠ 0 on script errors). Adjust the Unity path for your install.
 "<UnityEditor>" -batchmode -nographics -projectPath PaperPushers -quit -logFile -
 
-# Edit-mode unit tests (after P0.3 sets up the test assembly)
+# Edit-mode unit tests
 "<UnityEditor>" -batchmode -nographics -projectPath PaperPushers -runTests -testPlatform EditMode -testResults TestResults/editmode.xml -logFile -
+
+# Play-mode tests (loads the dev scene and hosts over Tugboat; no -nographics)
+"<UnityEditor>" -batchmode -projectPath PaperPushers -runTests -testPlatform PlayMode -testResults TestResults/playmode.xml -logFile -
+
+# Regenerate the dev scene / Player prefab / materials (exit code 1 on any [Setup] error)
+"<UnityEditor>" -batchmode -nographics -projectPath PaperPushers -executeMethod PaperPushers.EditorTools.DevSceneBuilder.BuildDevSceneBatch -logFile -
 ```
 
-Typical editor paths — Windows: `C:\Program Files\Unity\Hub\Editor\<version>\Editor\Unity.exe` · macOS: `/Applications/Unity/Hub/Editor/<version>/Unity.app/Contents/MacOS/Unity`.
-Unity can't open the same project twice — close the editor before running batch mode.
+Editor path — Windows: `C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Unity.exe` · macOS: `/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity`.
+Unity can't open the same project twice — close the editor before running batch mode. `-runTests` exits 0 on pass, 2 on test failures. Logs/results go to the git-ignored `UnityLogs/` and `TestResults/`.
 
 ### Ground rules (from ARCHITECTURE.md — don't break these)
 
@@ -70,10 +76,11 @@ The code for milestones 1–3 was written without a Unity compiler. It was then 
   - Commit `ProjectSettings/`, `Packages/packages-lock.json`, all `.meta` files.
 - **Done when:** batch-mode compile exits 0; no errors in Console; the *Paper Pushers* menu exists.
 
-### P0.2 Generate and smoke-test the dev scene
+### P0.2 🟡 Generate and smoke-test the dev scene
 - **Depends:** P0.1
 - **Do:** Run *Paper Pushers → Setup → Build Dev Scene*. Fix any `[Setup]` errors (e.g. a changed serialized field name). Play → Host → walk around.
 - **Done when:** SETUP.md Checkpoint 1 passes; re-running the builder produces no errors; generated scene/prefab/materials committed.
+- **Status (2026-11-29):** ✅ builder runs clean twice (batch entry `BuildDevSceneBatch`), assets committed, Player registered in `DefaultPrefabObjects`, prefab `SceneId: 0`, all NetworkManager/ConnectionManager refs wired. ✅ `HostSmokeTests` (play mode): Host → exactly one owned player spawns → Disconnect stops cleanly. 👤 **Remaining:** a human presses Play → Host and walks/looks/jumps (Checkpoint 1's feel check).
 
 ### P0.3 ✅ Assembly definitions + test framework
 - **Depends:** P0.1

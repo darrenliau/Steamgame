@@ -51,6 +51,43 @@ namespace PaperPushers.EditorTools
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 return;
 
+            Build();
+        }
+
+        /// <summary>
+        /// Command-line entry point (no dialogs). Exits with code 1 if any [Setup] error was logged:
+        /// Unity.exe -batchmode -nographics -projectPath PaperPushers -executeMethod PaperPushers.EditorTools.DevSceneBuilder.BuildDevSceneBatch -logFile -
+        /// </summary>
+        public static void BuildDevSceneBatch()
+        {
+            int setupErrors = 0;
+            void Count(string message, string stackTrace, LogType type)
+            {
+                if ((type == LogType.Error || type == LogType.Exception) && message.StartsWith("[Setup]"))
+                    setupErrors++;
+            }
+
+            Application.logMessageReceived += Count;
+            try
+            {
+                Build();
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                setupErrors++;
+            }
+            finally
+            {
+                Application.logMessageReceived -= Count;
+            }
+
+            if (Application.isBatchMode)
+                EditorApplication.Exit(setupErrors == 0 ? 0 : 1);
+        }
+
+        private static void Build()
+        {
             try
             {
                 EditorUtility.DisplayProgressBar("Paper Pushers", "Configuring project…", 0.1f);
