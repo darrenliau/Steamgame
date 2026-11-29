@@ -12,10 +12,10 @@
 |---|---|
 | Design (GDD), architecture, setup guide | ✅ Done |
 | Unity project skeleton, pinned packages (FishNet 4.7.4, Steamworks.NET 2025.165.0, FishySteamworks 4.1.1 vendored) | ✅ Done |
-| Player movement + camera, name tags, per-player colour | ✅ Written — **never compiled** |
-| Local (Tugboat) + Steam (FishySteamworks) networking via `ConnectionManager` + Multipass | ✅ Written — **never compiled** |
-| Steam lobbies (friends-only, invite, `+connect_lobby`) | ✅ Written — **never compiled** |
-| *Build Dev Scene* editor generator (greybox office, Player prefab, NetworkManager) | ✅ Written — **never compiled** |
+| Player movement + camera, name tags, per-player colour | ✅ Written & source-reviewed — **not yet compiled** |
+| Local (Tugboat) + Steam (FishySteamworks) networking via `ConnectionManager` + Multipass | ✅ Written & source-reviewed — **not yet compiled** |
+| Steam lobbies (friends-only, invite, `+connect_lobby`) | ✅ Written & source-reviewed — **not yet compiled** |
+| *Build Dev Scene* editor generator (greybox office, Player prefab, NetworkManager) | ✅ Written & source-reviewed — **not yet compiled** |
 | Everything below | ⬜ Not started |
 
 **MVP target (GDD §14):** a 4–10 player **Slack Off** match on one office that's fun with friends.
@@ -60,7 +60,7 @@ Unity can't open the same project twice — close the editor before running batc
 
 ## Phase 0 — Verify the Foundation
 
-The code for milestones 1–3 was written without a Unity compiler. This phase makes it real.
+The code for milestones 1–3 was written without a Unity compiler. It was then reviewed line-by-line against the pinned FishNet / Steamworks.NET / FishySteamworks sources (no compile errors found; six runtime bugs found and fixed — prefab registration in an unsaved scene, prefab scene ids, Steam shutdown order, stale host address, "Starting" state handling, unsaved material colours). This phase makes it real.
 
 ### P0.1 Open, compile, commit generated files
 - **Depends:** —

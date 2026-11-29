@@ -3,6 +3,7 @@ using System.IO;
 using FishNet.Component.Spawning;
 using FishNet.Component.Transforming;
 using FishNet.Managing;
+using FishNet.Managing.Object;
 using FishNet.Managing.Transporting;
 using FishNet.Object;
 using FishNet.Transporting;
@@ -60,16 +61,22 @@ namespace PaperPushers.EditorTools
                 EditorUtility.DisplayProgressBar("Paper Pushers", "Creating materials…", 0.2f);
                 CreateMaterials();
 
+                // New, still-unsaved scene: building the prefab here means FishNet doesn't assign
+                // the temporary Player object a scene id (which would break spawning).
+                Scene scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+
                 EditorUtility.DisplayProgressBar("Paper Pushers", "Building Player prefab…", 0.4f);
                 NetworkObject playerPrefab = BuildPlayerPrefab();
 
-                EditorUtility.DisplayProgressBar("Paper Pushers", "Building office scene…", 0.6f);
-                BuildScene(playerPrefab);
-
-                EditorUtility.DisplayProgressBar("Paper Pushers", "Refreshing FishNet prefabs…", 0.9f);
-                // Make sure FishNet's DefaultPrefabObjects knows about the new Player prefab.
+                EditorUtility.DisplayProgressBar("Paper Pushers", "Refreshing FishNet prefabs…", 0.5f);
+                // Register the new Player prefab in FishNet's DefaultPrefabObjects before wiring the NetworkManager.
                 if (!EditorApplication.ExecuteMenuItem("Tools/Fish-Networking/Utility/Refresh Default Prefabs"))
                     Debug.LogWarning("[Setup] Couldn't run FishNet's 'Refresh Default Prefabs' menu — run it manually if spawning fails.");
+
+                EditorUtility.DisplayProgressBar("Paper Pushers", "Building office scene…", 0.7f);
+                BuildScene(scene, playerPrefab);
+
+                AssetDatabase.SaveAssets();
             }
             finally
             {
@@ -142,15 +149,15 @@ namespace PaperPushers.EditorTools
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (mat == null)
             {
-                mat = new Material(shader);
+                mat = new Material(shader) { color = colour };
                 AssetDatabase.CreateAsset(mat, path);
             }
             else
             {
                 mat.shader = shader;
+                mat.color = colour;
+                EditorUtility.SetDirty(mat);
             }
-            mat.color = colour;
-            EditorUtility.SetDirty(mat);
             Materials[name] = mat;
         }
 
@@ -198,6 +205,9 @@ namespace PaperPushers.EditorTools
             SetProperty(identity, "nameTag", p => p.objectReferenceValue = nameTag);
             SetArray(identity, "tintedRenderers", body.GetComponent<Renderer>());
 
+            // Spawned prefabs must never carry a scene id, or FishNet treats every copy as a scene object.
+            root.GetComponent<NetworkObject>().SetSceneId(0);
+
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
             Object.DestroyImmediate(root);
             return prefab.GetComponent<NetworkObject>();
@@ -205,9 +215,8 @@ namespace PaperPushers.EditorTools
 
         // ------------------------------------------------------------------ scene
 
-        private static void BuildScene(NetworkObject playerPrefab)
+        private static void BuildScene(Scene scene, NetworkObject playerPrefab)
         {
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
             // Overview camera shown before you connect (PlayerController swaps it for the player camera).
             Camera overview = Camera.main;
@@ -317,6 +326,8 @@ namespace PaperPushers.EditorTools
         {
             GameObject nmGo = new GameObject("NetworkManager");
             NetworkManager networkManager = nmGo.AddComponent<NetworkManager>();
+            // FishNet only auto-assigns this for saved scenes; ours isn't saved yet, so do it explicitly.
+            AssignSpawnablePrefabs(networkManager);
 
             Tugboat tugboat = nmGo.AddComponent<Tugboat>();
             SteamTransport steam = nmGo.AddComponent<SteamTransport>();
@@ -348,6 +359,23 @@ namespace PaperPushers.EditorTools
         }
 
         // ------------------------------------------------------------------ helpers
+
+        private static void AssignSpawnablePrefabs(NetworkManager networkManager)
+        {
+            string[] guids = AssetDatabase.FindAssets("t:DefaultPrefabObjects");
+            if (guids.Length == 0)
+            {
+                Debug.LogError("[Setup] FishNet DefaultPrefabObjects asset not found. Run Tools → Fish-Networking → Utility → " +
+                               "Refresh Default Prefabs, then assign it to NetworkManager → Spawnable Prefabs.");
+                return;
+            }
+            if (guids.Length > 1)
+                Debug.LogWarning($"[Setup] Found {guids.Length} DefaultPrefabObjects assets; using the first.");
+
+            string path = AssetDatabase.GUIDToAssetPath(guids[0]);
+            networkManager.SpawnablePrefabs = AssetDatabase.LoadAssetAtPath<DefaultPrefabObjects>(path);
+            EditorUtility.SetDirty(networkManager);
+        }
 
         private static Transform Room(Transform parent, string name)
         {

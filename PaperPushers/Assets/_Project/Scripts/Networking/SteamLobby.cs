@@ -63,6 +63,7 @@ namespace PaperPushers.Networking
 
             if (ConnectionManager.Instance != null)
                 ConnectionManager.Instance.ClientStopped += OnClientStopped;
+            SteamBootstrap.BeforeShutdown += LeaveSteamLobbyOnly;
 
             TryJoinFromCommandLine();
         }
@@ -73,6 +74,7 @@ namespace PaperPushers.Networking
                 return;
             if (ConnectionManager.Instance != null)
                 ConnectionManager.Instance.ClientStopped -= OnClientStopped;
+            SteamBootstrap.BeforeShutdown -= LeaveSteamLobbyOnly;
             LeaveSteamLobbyOnly();
             Instance = null;
         }

@@ -18,6 +18,13 @@ namespace PaperPushers.Platform
         public static string LocalPersonaName { get; private set; } = string.Empty;
         public static CSteamID LocalSteamId { get; private set; } = CSteamID.Nil;
 
+        /// <summary>
+        /// Raised just before SteamAPI.Shutdown. Anything holding Steam sockets or lobbies
+        /// (ConnectionManager, SteamLobby) must release them here — Unity calls OnApplicationQuit
+        /// on every object before any OnDestroy, so waiting for OnDestroy is too late.
+        /// </summary>
+        public static event Action BeforeShutdown;
+
         private static SteamBootstrap _instance;
 
         private void Awake()
@@ -78,6 +85,14 @@ namespace PaperPushers.Platform
         {
             if (!Initialized)
                 return;
+            try
+            {
+                BeforeShutdown?.Invoke();
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
             SteamAPI.Shutdown();
             Initialized = false;
         }

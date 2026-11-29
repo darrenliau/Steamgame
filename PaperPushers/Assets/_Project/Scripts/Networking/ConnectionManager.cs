@@ -3,6 +3,7 @@ using FishNet.Managing;
 using FishNet.Transporting;
 using FishNet.Transporting.Multipass;
 using FishNet.Transporting.Tugboat;
+using PaperPushers.Platform;
 using UnityEngine;
 using SteamTransport = FishySteamworks.FishySteamworks;
 
@@ -32,8 +33,12 @@ namespace PaperPushers.Networking
 
         public ConnectionMode Mode { get; private set; } = ConnectionMode.None;
         public NetworkManager NetworkManager => networkManager;
-        public bool IsServerRunning => networkManager != null && networkManager.ServerManager.Started;
-        public bool IsClientRunning => networkManager != null && networkManager.ClientManager.Started;
+        /// <summary>Server is starting or started on any transport.</summary>
+        public bool IsServerRunning => AnyTransportActive(server: true);
+        /// <summary>Client is starting or started (may still be connecting).</summary>
+        public bool IsClientRunning => AnyTransportActive(server: false);
+        /// <summary>Client has finished connecting.</summary>
+        public bool IsClientConnected => networkManager != null && networkManager.ClientManager.Started;
         public bool IsBusy => IsServerRunning || IsClientRunning;
 
         private void Awake()
@@ -52,14 +57,17 @@ namespace PaperPushers.Networking
 
         private void OnEnable()
         {
-            if (networkManager != null)
+            if (networkManager != null && networkManager.ClientManager != null)
                 networkManager.ClientManager.OnClientConnectionState += OnClientConnectionState;
+            // Close Steam sockets before the Steam API shuts down, or FishySteamworks throws on quit.
+            SteamBootstrap.BeforeShutdown += Disconnect;
         }
 
         private void OnDisable()
         {
-            if (networkManager != null)
+            if (networkManager != null && networkManager.ClientManager != null)
                 networkManager.ClientManager.OnClientConnectionState -= OnClientConnectionState;
+            SteamBootstrap.BeforeShutdown -= Disconnect;
         }
 
         private void OnDestroy()
@@ -76,7 +84,8 @@ namespace PaperPushers.Networking
                 return false;
             Mode = ConnectionMode.Local;
             multipass.SetClientTransport(localTransport);
-            bool ok = StartServerOn(localTransport) && networkManager.ClientManager.StartConnection();
+            // Explicit address: an earlier JoinLocal/JoinSteam may have left a remote address on Tugboat.
+            bool ok = StartServerOn(localTransport) && networkManager.ClientManager.StartConnection("localhost");
             return FinishStart(ok, "host local game");
         }
 
@@ -119,11 +128,13 @@ namespace PaperPushers.Networking
 
         public void Disconnect()
         {
-            if (networkManager == null)
+            if (networkManager == null || networkManager.ClientManager == null)
                 return;
-            if (networkManager.ClientManager.Started)
+            // Both calls are safe no-ops when already stopped, and also cancel a connection that is
+            // still "Starting" (ClientManager/ServerManager.Started are only true once fully started).
+            if (IsClientRunning)
                 networkManager.ClientManager.StopConnection();
-            if (networkManager.ServerManager.Started)
+            if (IsServerRunning)
                 networkManager.ServerManager.StopConnection(true);
             Mode = ConnectionMode.None;
         }
@@ -146,6 +157,18 @@ namespace PaperPushers.Networking
             // which logs Steam errors when Steam isn't running).
             int index = IndexOf(transport);
             return index >= 0 && multipass.StartConnection(true, index);
+        }
+
+        private bool AnyTransportActive(bool server)
+        {
+            if (multipass == null)
+                return false;
+            foreach (Transport t in multipass.Transports)
+            {
+                if (t != null && t.GetConnectionState(server) != LocalConnectionState.Stopped)
+                    return true;
+            }
+            return false;
         }
 
         private int IndexOf(Transport transport)
@@ -176,8 +199,8 @@ namespace PaperPushers.Networking
             if (args.ConnectionState != LocalConnectionState.Stopped)
                 return;
 
-            // If we were only a client (or the host's own client stopped), tidy up the server too.
-            if (networkManager.ServerManager.Started)
+            // If the host's own client stopped, tidy up the server too.
+            if (IsServerRunning)
                 networkManager.ServerManager.StopConnection(true);
             Mode = ConnectionMode.None;
             ClientStopped?.Invoke();

@@ -188,7 +188,7 @@ Player logs for builds: `%USERPROFILE%\AppData\LocalLow\Paper Pushers Team\Paper
 
 ## 6. Known Limitations
 
-- **Not yet compiled.** The code was written and checked line-by-line against the FishNet 4.7.4, FishySteamworks 4.1.1 and Steamworks.NET 2025.165.0 sources, but it hasn't been through the Unity compiler yet. Expect possibly a small fix or two on first open.
+- **Not yet compiled.** The code was written and independently reviewed line-by-line against the FishNet 4.7.4, FishySteamworks 4.1.1 and Steamworks.NET 2025.165.0 sources (no compile errors found, runtime bugs fixed), but it hasn't been through the Unity compiler yet. Expect possibly a small fix on first open.
 - **Built-in render pipeline** for now (simplest setup). Switching to URP is part of the later art pass.
 - **If the host leaves, the session ends** (no host migration — by design, ARCHITECTURE.md §11).
 - The Dev Menu is a placeholder for a real main menu.

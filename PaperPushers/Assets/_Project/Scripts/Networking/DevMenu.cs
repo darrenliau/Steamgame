@@ -105,7 +105,7 @@ namespace PaperPushers.Networking
 
         private static void DrawConnectedSection(ConnectionManager conn, SteamLobby lobby)
         {
-            string role = conn.IsServerRunning ? "Hosting" : (conn.IsClientRunning ? "Connected" : "Connecting…");
+            string role = conn.IsServerRunning ? "Hosting" : (conn.IsClientConnected ? "Connected" : "Connecting…");
             GUILayout.Label($"{role} via {conn.Mode}");
 
             if (conn.IsServerRunning)
