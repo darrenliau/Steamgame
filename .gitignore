@@ -13,6 +13,7 @@
 *.csproj
 *.unityproj
 *.sln
+*.slnx
 *.suo
 *.tmp
 *.user
@@ -48,3 +49,7 @@ Thumbs.db
 
 # Unity 6 temp
 **/.utmp/
+
+# Local Unity batch-mode logs and test results
+UnityLogs/
+TestResults/

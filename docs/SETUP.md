@@ -23,7 +23,7 @@ Each milestone ends with a **✅ Checkpoint**. Don't move on until it passes, an
 | Tool | Notes |
 |---|---|
 | **Unity Hub** | https://unity.com/download |
-| **Unity 6 LTS** | Hub → *Installs* → *Install Editor* → latest **Unity 6 LTS**. Modules: **Windows Build Support** (plus Mac/Linux if wanted), and **Visual Studio Community** if you have no IDE. |
+| **Unity 6.6** | Hub → *Installs* → *Install Editor* → **6000.6.11f1** (the exact version is in `PaperPushers/ProjectSettings/ProjectVersion.txt`). Windows Build Support is included on Windows; add Mac/Linux if wanted, and **Visual Studio Community** if you have no IDE. |
 | **Git** | https://git-scm.com — **must be on your PATH**: Unity uses it to download FishNet and Steamworks.NET. |
 | **IDE** | Visual Studio, VS Code (C# Dev Kit + Unity extension) or Rider. Set it in *Edit → Preferences → External Tools*. |
 | **Steam** | Installed and logged in. Milestone 3 also needs **a second PC with a different Steam account** that is your Steam friend. |
@@ -32,14 +32,14 @@ Each milestone ends with a **✅ Checkpoint**. Don't move on until it passes, an
 
 1. Clone this repo and check out the development branch.
 2. Unity Hub → **Projects → Add → Add project from disk** → select the **`PaperPushers`** folder inside the repo.
-3. If Hub asks which editor version to use, pick your **Unity 6 LTS** install.
+3. If Hub asks which editor version to use, pick **6000.6.11f1**.
 4. Open it. The first import takes a while — Unity downloads:
-   - **FishNet 4.7.4** (networking)
+   - **FishNet 4.7.3** (networking)
    - **Steamworks.NET 2025.165.0** (Steam API)
    - Input System, uGUI
 
    These versions are pinned in `PaperPushers/Packages/manifest.json`.
-5. If Unity asks **"enable the new Input System backends?"** → **Yes** (Unity restarts). Our code works with either input setting, so "No" is fine too.
+5. *Active Input Handling* is already set to **Input System** in the committed project settings. If Unity still asks **"enable the new Input System backends?"** → **Yes**.
 
 > The **FishySteamworks** transport is already included in `Assets/ThirdParty/FishySteamworks/` — no `.unitypackage` to import.
 
@@ -156,7 +156,8 @@ Press **Play** with Steam running. The Dev Menu should say **"Signed in as &lt;y
 | Symptom | Fix |
 |---|---|
 | Package errors on first open mentioning git | Git isn't installed or not on PATH. Install it, restart Unity Hub, reopen. |
-| Red compile errors in our scripts | Copy the first error from the Console and share it — the code wasn't compiled before being committed (see "Known limitations"). |
+| Red compile errors in our scripts | Copy the first error from the Console and share it. Check you're on the editor version in `ProjectVersion.txt`. |
+| Compile errors inside `FishNet/Runtime/Plugins/Yak` | You're on FishNet **4.7.4**, whose public release ships broken Yak transport code. Keep the manifest pinned to **4.7.3**. |
 | No **Paper Pushers** menu | Scripts didn't compile — fix Console errors first. |
 | Setup logs *"has no serialized field …"* | A library changed a field name. Set that field by hand in the inspector (the log names it). |
 | Spawning fails: prefab not registered | Run *Tools → Fish-Networking → Utility → Refresh Default Prefabs*, then Play again. |
@@ -188,7 +189,7 @@ Player logs for builds: `%USERPROFILE%\AppData\LocalLow\Paper Pushers Team\Paper
 
 ## 6. Known Limitations
 
-- **Not yet compiled.** The code was written and independently reviewed line-by-line against the FishNet 4.7.4, FishySteamworks 4.1.1 and Steamworks.NET 2025.165.0 sources (no compile errors found, runtime bugs fixed), but it hasn't been through the Unity compiler yet. Expect possibly a small fix on first open.
+- **Compiled, not yet play-tested.** The code compiles cleanly in Unity 6000.6.11f1 with FishNet 4.7.3, FishySteamworks 4.1.1 and Steamworks.NET 2025.165.0. Checkpoints 1–3 below still need a human run.
 - **Built-in render pipeline** for now (simplest setup). Switching to URP is part of the later art pass.
 - **If the host leaves, the session ends** (no host migration — by design, ARCHITECTURE.md §11).
 - The Dev Menu is a placeholder for a real main menu.

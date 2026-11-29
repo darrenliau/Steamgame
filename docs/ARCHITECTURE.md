@@ -26,7 +26,7 @@
 |---|---|---|
 | Engine | Unity 6 LTS | Built-in render pipeline for the greybox; move to URP in the art pass |
 | Language | C# | |
-| Networking | **FishNet 4.7.4** (pinned) | Free, server-authoritative, good performance, active community |
+| Networking | **FishNet 4.7.3** (pinned) | Free, server-authoritative, good performance, active community |
 | Transport | **Multipass** → **Tugboat** (local/LAN) + **FishySteamworks** (Steam relay) | Transport chosen at host/join time by `ConnectionManager`; FishySteamworks is vendored in `Assets/ThirdParty/` |
 | Steam API | **Steamworks.NET 2025.165.0** (pinned) | Lobbies, invites, rich presence, achievements, cloud saves, voice |
 | Voice chat | Steam Voice → our own 3D `AudioSource` per player | Free. Upgrade path: a dedicated voice plugin if quality/latency disappoints |

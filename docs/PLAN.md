@@ -11,11 +11,11 @@
 | Area | State |
 |---|---|
 | Design (GDD), architecture, setup guide | ✅ Done |
-| Unity project skeleton, pinned packages (FishNet 4.7.4, Steamworks.NET 2025.165.0, FishySteamworks 4.1.1 vendored) | ✅ Done |
-| Player movement + camera, name tags, per-player colour | ✅ Written & source-reviewed — **not yet compiled** |
-| Local (Tugboat) + Steam (FishySteamworks) networking via `ConnectionManager` + Multipass | ✅ Written & source-reviewed — **not yet compiled** |
-| Steam lobbies (friends-only, invite, `+connect_lobby`) | ✅ Written & source-reviewed — **not yet compiled** |
-| *Build Dev Scene* editor generator (greybox office, Player prefab, NetworkManager) | ✅ Written & source-reviewed — **not yet compiled** |
+| Unity project skeleton, pinned packages (FishNet 4.7.3, Steamworks.NET 2025.165.0, FishySteamworks 4.1.1 vendored) | ✅ Done |
+| Player movement + camera, name tags, per-player colour | ✅ Compiles (Unity 6000.6.11f1) — **not yet play-tested** (P0.2/P0.4) |
+| Local (Tugboat) + Steam (FishySteamworks) networking via `ConnectionManager` + Multipass | ✅ Compiles (Unity 6000.6.11f1) — **not yet play-tested** (P0.2/P0.4) |
+| Steam lobbies (friends-only, invite, `+connect_lobby`) | ✅ Compiles (Unity 6000.6.11f1) — **not yet play-tested** (P0.2/P0.4) |
+| *Build Dev Scene* editor generator (greybox office, Player prefab, NetworkManager) | ✅ Compiles (Unity 6000.6.11f1) — **not yet play-tested** (P0.2/P0.4) |
 | Everything below | ⬜ Not started |
 
 **MVP target (GDD §14):** a 4–10 player **Slack Off** match on one office that's fun with friends.
@@ -62,7 +62,7 @@ Unity can't open the same project twice — close the editor before running batc
 
 The code for milestones 1–3 was written without a Unity compiler. It was then reviewed line-by-line against the pinned FishNet / Steamworks.NET / FishySteamworks sources (no compile errors found; six runtime bugs found and fixed — prefab registration in an unsaved scene, prefab scene ids, Steam shutdown order, stale host address, "Starting" state handling, unsaved material colours). This phase makes it real.
 
-### P0.1 Open, compile, commit generated files
+### P0.1 ✅ Open, compile, commit generated files
 - **Depends:** —
 - **Do:**
   - Open `PaperPushers/` in Unity 6 LTS (SETUP.md §0). Let packages resolve.
@@ -324,3 +324,6 @@ Record choices made during implementation (date — decision — why).
 - 2026-11 — Built-in render pipeline for greybox; URP in the art pass — fewer setup failure points.
 - 2026-11 — Multipass (Tugboat + FishySteamworks) chosen at connect time — no inspector switching between local and Steam tests.
 - 2026-11 — FishySteamworks vendored into `Assets/ThirdParty` — upstream ships only a `.unitypackage`.
+- 2026-11-29 — Unity **6000.6.11f1** (6.6) instead of a 6.x LTS — it's what Hub installed; 6.7 will be the next LTS, so upgrade then.
+- 2026-11-29 — FishNet pinned to **4.7.3**, not 4.7.4 — the public 4.7.4 tag ships Pro-only code in `Plugins/Yak/Core/ClientSocket.cs` and doesn't compile. Every API we use exists in 4.7.3. Re-check when 4.7.5+ is out.
+- 2026-11-29 — *Active Input Handling* = Input System only (`activeInputHandler: 1`) — matches ARCHITECTURE.md; batch-mode never shows Unity's "enable backends?" prompt, so it's set in `ProjectSettings.asset`.

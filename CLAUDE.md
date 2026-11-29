@@ -7,8 +7,8 @@ Goofy online office party game (Unity 6, 1–10 players, Steam). Current focus: 
 - Design: `docs/GDD.md` · Architecture & rules: `docs/ARCHITECTURE.md` · Opening/running the project: `docs/SETUP.md`.
 
 ## Project facts
-- Unity project is in `PaperPushers/` (Unity 6 LTS, built-in render pipeline for now).
-- Networking: FishNet 4.7.4 (pinned in `Packages/manifest.json`), Multipass → Tugboat (local) + FishySteamworks (Steam). Steam API: Steamworks.NET 2025.165.0. Dev App ID 480 (`PaperPushers/steam_appid.txt`).
+- Unity project is in `PaperPushers/` (Unity 6.6 — 6000.6.11f1, see `ProjectSettings/ProjectVersion.txt`; built-in render pipeline for now).
+- Networking: FishNet 4.7.3 (pinned in `Packages/manifest.json`), Multipass → Tugboat (local) + FishySteamworks (Steam). Steam API: Steamworks.NET 2025.165.0. Dev App ID 480 (`PaperPushers/steam_appid.txt`).
 - Our code: `PaperPushers/Assets/_Project/` — namespaces `PaperPushers.<Folder>`.
 - `Assets/ThirdParty/FishySteamworks` is vendored upstream code — avoid editing; note any change in its `VENDORED.txt`.
 - The dev scene, Player prefab and materials are **generated** by `Editor/DevSceneBuilder.cs` (menu *Paper Pushers → Setup → Build Dev Scene*). Extend the builder instead of hand-editing generated assets.
