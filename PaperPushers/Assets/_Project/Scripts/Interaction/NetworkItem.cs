@@ -196,12 +196,38 @@ namespace PaperPushers.Interaction
 
         // ------------------------------------------------------------------ every client
 
+        private int _shownLayer = -1;
+
+        /// <summary>The carrier sees their item on the first-person arms layer (no clipping); everyone else normally.</summary>
+        private void UpdateLayer()
+        {
+            // Heavy items are shared by two carriers, so they stay in the world for everyone.
+            bool inMyHands = IsLifted && !IsHeavy &&
+                             ((HolderA != null && HolderA.IsOwner && IsViewmodel(HolderA)) ||
+                              (HolderB != null && HolderB.IsOwner && IsViewmodel(HolderB)));
+            int armsLayer = LayerMask.NameToLayer(Player.FirstPersonView.ArmsLayerName);
+            int layer = inMyHands && armsLayer >= 0 ? armsLayer : 0;
+            if (layer == _shownLayer)
+                return;
+            _shownLayer = layer;
+            foreach (Transform t in GetComponentsInChildren<Transform>(true))
+                t.gameObject.layer = layer;
+        }
+
+        private static bool IsViewmodel(CarrySystem c)
+        {
+            Player.FirstPersonView fpv = c.GetComponent<Player.FirstPersonView>();
+            return fpv != null && fpv.ViewmodelActive;
+        }
+
         private void LateUpdate()
         {
+            UpdateLayer();
             if (IsLifted)
             {
-                Transform a = HolderA != null ? HolderA.HandSocket : null;
-                Transform b = HolderB != null ? HolderB.HandSocket : null;
+                // Heavy items sit between both carriers' real hands; light items at the carrier's socket (viewmodel for the carrier).
+                Transform a = HolderA != null ? (IsHeavy ? HolderA.BodyHandSocket : HolderA.HandSocket) : null;
+                Transform b = HolderB != null ? (IsHeavy ? HolderB.BodyHandSocket : HolderB.HandSocket) : null;
                 if (a != null && b != null)
                 {
                     Vector3 mid = (a.position + b.position) * 0.5f;

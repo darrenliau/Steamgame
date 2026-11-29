@@ -88,9 +88,34 @@ namespace PaperPushers.Player
             return "unknown";
         }
 
-        public void PlayInteract() => ResolveAnimator()?.SetTrigger(InteractId);
-        public void PlayCelebrate() => ResolveAnimator()?.SetTrigger(CelebrateId);
-        public void PlayPoint() => ResolveAnimator()?.SetTrigger(PointId);
+        public void PlayInteract() => Trigger(InteractId);
+        public void PlayCelebrate() => Trigger(CelebrateId);
+        public void PlayPoint() => Trigger(PointId);
+
+        // ---- Mirrors: extra Animators that copy this one (the first-person viewmodel arms).
+        private Animator _mirror;
+        private float _mirrorMinCarry;
+
+        /// <summary>Copy every parameter/trigger to another Animator (the owner's viewmodel arms).
+        /// <paramref name="minCarryWeight"/> keeps its arms raised into view even when not carrying.</summary>
+        public void SetMirror(Animator mirror, float minCarryWeight)
+        {
+            _mirror = mirror;
+            _mirrorMinCarry = minCarryWeight;
+        }
+
+        public Animator Mirror => _mirror;
+
+        /// <summary>A one-off gesture was triggered (<see cref="InteractId"/>, <see cref="CelebrateId"/>, <see cref="PointId"/>).</summary>
+        public event System.Action<int> Triggered;
+
+        private void Trigger(int id)
+        {
+            // Not forwarded to the mirror: full-body gesture clips bend the viewmodel's spine and swing its
+            // shoulders into the lens. FirstPersonView animates gestures procedurally from this event instead.
+            Triggered?.Invoke(id);
+            ResolveAnimator()?.SetTrigger(id);
+        }
 
         private void Update()
         {
@@ -125,6 +150,17 @@ namespace PaperPushers.Player
             CarryWeight = Mathf.MoveTowards(CarryWeight, target, 5f * dt);
             if (anim.layerCount > 1)
                 anim.SetLayerWeight(1, CarryWeight);
+
+            if (_mirror != null && _mirror.isActiveAndEnabled)
+            {
+                // Speed stays 0: a full-body run cycle leans/bobs the torso and swings the shoulders into the
+                // lens. The viewmodel stands still and FirstPersonView adds a procedural walk bob instead.
+                _mirror.SetFloat(SpeedId, 0f);
+                _mirror.SetBool(GroundedId, Grounded);
+                _mirror.SetInteger(PoseId, (int)pose);
+                if (_mirror.layerCount > 1)
+                    _mirror.SetLayerWeight(1, Mathf.Max(CarryWeight, _mirrorMinCarry));
+            }
         }
 
         private void OnInteracted() => PlayInteract();

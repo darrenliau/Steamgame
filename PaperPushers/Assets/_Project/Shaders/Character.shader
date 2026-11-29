@@ -12,6 +12,7 @@ Shader "PaperPushers/Character"
         _ShoeColor ("Shoes", Color) = (0.10, 0.07, 0.05, 1)
         _SkinSmoothness ("Skin Smoothness", Range(0, 1)) = 0.35
         _ClothSmoothness ("Cloth Smoothness", Range(0, 1)) = 0.12
+        [Toggle] _ArmsOnly ("Arms Only (first-person viewmodel)", Float) = 0
     }
 
     SubShader
@@ -30,6 +31,7 @@ Shader "PaperPushers/Character"
         fixed4 _ShoeColor;
         half _SkinSmoothness;
         half _ClothSmoothness;
+        half _ArmsOnly;
 
         struct Input
         {
@@ -39,6 +41,10 @@ Shader "PaperPushers/Character"
 
         void surf (Input IN, inout SurfaceOutputStandard o)
         {
+            // Viewmodel: keep only arm vertices (marked in vertex alpha at import).
+            if (_ArmsOnly > 0.5)
+                clip(IN.color.a - 0.5);
+
             fixed4 skin = tex2D(_MainTex, IN.uv_MainTex);
             float3 m = saturate(IN.color.rgb);
             float cloth = saturate(m.r + m.g + m.b);

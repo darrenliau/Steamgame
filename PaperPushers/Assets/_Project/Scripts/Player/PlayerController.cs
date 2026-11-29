@@ -177,17 +177,30 @@ namespace PaperPushers.Player
             _controller.Move(move * Time.deltaTime);
         }
 
+        /// <summary>Owner: true when the camera is behind the player (V).</summary>
+        public bool IsThirdPerson => _thirdPerson;
+
+        /// <summary>Owner: raised when switching first/third person.</summary>
+        public event System.Action ViewChanged;
+
+        public Camera PlayerCamera => playerCamera;
+        public Transform CameraPivot => cameraPivot;
+
         private void SetThirdPerson(bool thirdPerson)
         {
             _thirdPerson = thirdPerson;
             playerCamera.transform.localPosition = thirdPerson ? thirdPersonOffset : Vector3.zero;
 
-            ShadowCastingMode mode = thirdPerson ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly;
+            // The body stays visible in first person too (you see your legs and torso when you look down);
+            // FirstPersonView hides only the head for the owner. Without it, fall back to shadows-only.
+            bool fullBody = thirdPerson || GetComponent<FirstPersonView>() != null;
+            ShadowCastingMode mode = fullBody ? ShadowCastingMode.On : ShadowCastingMode.ShadowsOnly;
             foreach (Renderer r in bodyRenderers)
             {
                 if (r != null)
                     r.shadowCastingMode = mode;
             }
+            ViewChanged?.Invoke();
         }
 
         private static void SetCursorCaptured(bool captured)

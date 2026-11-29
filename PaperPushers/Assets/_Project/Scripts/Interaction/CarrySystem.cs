@@ -18,7 +18,23 @@ namespace PaperPushers.Interaction
 
         /// <summary>The item this player has hold of (may be a not-yet-lifted heavy item).</summary>
         public NetworkItem Held => _held.Value;
-        public Transform HandSocket => handSocket != null ? handSocket : transform;
+        public Transform HandSocket
+        {
+            get
+            {
+                // The carrier sees the item in their first-person (viewmodel) hands; everyone else at the body's socket.
+                if (IsOwner)
+                {
+                    FirstPersonView fpv = GetComponent<FirstPersonView>();
+                    if (fpv != null && fpv.ViewmodelActive && fpv.ViewmodelHandSocket != null)
+                        return fpv.ViewmodelHandSocket;
+                }
+                return handSocket != null ? handSocket : transform;
+            }
+        }
+        /// <summary>The socket in front of the real body (what other players see).</summary>
+        public Transform BodyHandSocket => handSocket != null ? handSocket : transform;
+
         /// <summary>Actually carrying something off the ground.</summary>
         public bool IsCarrying => Held != null && Held.IsLifted;
 

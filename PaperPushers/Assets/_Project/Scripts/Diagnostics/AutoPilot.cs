@@ -524,11 +524,32 @@ namespace PaperPushers.Diagnostics
             }
 
             DebugInteractable button = Object.FindAnyObjectByType<DebugInteractable>();
-            int cameras = 0;
+            // World cameras vs. depth-only overlays (the first-person viewmodel camera).
+            int cameras = 0, overlays = 0;
             foreach (Camera c in Camera.allCameras)
             {
-                if (c.isActiveAndEnabled)
+                if (!c.isActiveAndEnabled)
+                    continue;
+                if (c.clearFlags == CameraClearFlags.Depth)
+                    overlays++;
+                else
                     cameras++;
+            }
+
+            // P7.3b: first-person bits (hidden head, viewmodel arms) must only ever apply to your own player.
+            int fpRemote = 0;
+            bool selfHeadHidden = false;
+            foreach (PlayerController p in players)
+            {
+                FirstPersonView fpv = p.GetComponent<FirstPersonView>();
+                if (fpv == null)
+                    continue;
+                bool firstPersonBits = fpv.HeadHidden || fpv.ViewmodelActive ||
+                                       (fpv.HeadBone != null && fpv.HeadBone.lossyScale.magnitude < 0.1f);
+                if (p.IsOwner)
+                    selfHeadHidden = fpv.HeadHidden;
+                else if (firstPersonBits)
+                    fpRemote++;
             }
 
             int serverClients = cm != null && cm.IsServerRunning ? cm.NetworkManager.ServerManager.Clients.Count : -1;
@@ -536,7 +557,9 @@ namespace PaperPushers.Diagnostics
                 "[AutoPilot] STATUS t={0:F1} role={1} connected={2} serverClients={3} players={4} owned={5} cameras={6} buttonUses={7} self={8} others=[{9}] stations=[{10}] items=[{11}]",
                 t, _role, cm != null && cm.IsClientConnected, serverClients, players.Count, owned, cameras,
                 button != null ? button.Uses : -1,
-                self != null ? Vec(self.transform.position) : "-", others, stations, ItemsStatus()) + MatchStatus());
+                self != null ? Vec(self.transform.position) : "-", others, stations, ItemsStatus())
+                + string.Format(CultureInfo.InvariantCulture, " overlays={0} fpRemote={1} selfHeadHidden={2}", overlays, fpRemote, selfHeadHidden)
+                + MatchStatus());
         }
 
         // ------------------------------------------------------------------ match (P3)

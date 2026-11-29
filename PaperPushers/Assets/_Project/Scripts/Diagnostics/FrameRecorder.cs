@@ -149,6 +149,19 @@ namespace PaperPushers.Diagnostics
 
         private byte[] CaptureMainCamera() => RenderCamera(Camera.main);
 
+        /// <summary>Enabled overlay cameras under <paramref name="cam"/> (e.g. first-person hands), drawn on top.</summary>
+        private static Camera[] Overlays(Camera cam)
+        {
+            var list = new System.Collections.Generic.List<Camera>();
+            foreach (Camera c in cam.GetComponentsInChildren<Camera>())
+            {
+                if (c != cam && c.enabled && c.gameObject.activeInHierarchy)
+                    list.Add(c);
+            }
+            list.Sort((a, b) => a.depth.CompareTo(b.depth));
+            return list.ToArray();
+        }
+
         private byte[] RenderCamera(Camera cam)
         {
             if (cam == null)
@@ -166,6 +179,13 @@ namespace PaperPushers.Diagnostics
             {
                 cam.targetTexture = _rt;
                 cam.Render();
+                foreach (Camera overlay in Overlays(cam))
+                {
+                    RenderTexture prev = overlay.targetTexture;
+                    overlay.targetTexture = _rt;
+                    overlay.Render();
+                    overlay.targetTexture = prev;
+                }
                 RenderTexture.active = _rt;
                 _readback.ReadPixels(new Rect(0, 0, _width, _height), 0, 0);
                 _readback.Apply(false);

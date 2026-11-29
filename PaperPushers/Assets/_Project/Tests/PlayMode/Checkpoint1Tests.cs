@@ -204,12 +204,13 @@ namespace PaperPushers.Tests
             Assert.That(a.Speed, Is.EqualTo(expectedSpeed).Within(expectedSpeed * 0.15f), $"{what}: animation speed should match movement");
         }
 
+        /// <summary>Cameras that draw the world (the first-person viewmodel overlay only clears depth, so it isn't one).</summary>
         private static int ActiveCameraCount()
         {
             int n = 0;
             foreach (Camera c in Camera.allCameras)
             {
-                if (c.isActiveAndEnabled)
+                if (c.isActiveAndEnabled && c.clearFlags != CameraClearFlags.Depth)
                     n++;
             }
             return n;

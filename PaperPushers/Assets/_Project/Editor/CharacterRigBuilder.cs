@@ -313,6 +313,134 @@ namespace PaperPushers.EditorTools
             };
         }
 
+        // ------------------------------------------------------------------ first-person viewmodel (P7.3b)
+
+        public class ViewmodelResult
+        {
+            public GameObject Root;
+            public Camera OverlayCamera;
+            public GameObject[] Bodies;
+            public Renderer[] Renderers;
+            public Transform HandSocket;
+        }
+
+        /// <summary>Make sure the FirstPersonArms layer exists (user layer 8 or the first free one). Returns its index.</summary>
+        public static int EnsureArmsLayer()
+        {
+            int existing = LayerMask.NameToLayer(FirstPersonView.ArmsLayerName);
+            if (existing >= 0)
+                return existing;
+            var tagManager = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+            SerializedProperty layers = tagManager.FindProperty("layers");
+            for (int i = 8; i < layers.arraySize; i++)
+            {
+                SerializedProperty l = layers.GetArrayElementAtIndex(i);
+                if (string.IsNullOrEmpty(l.stringValue))
+                {
+                    l.stringValue = FirstPersonView.ArmsLayerName;
+                    tagManager.ApplyModifiedPropertiesWithoutUndo();
+                    return i;
+                }
+            }
+            Debug.LogError("[Setup] No free layer for FirstPersonArms");
+            return 0;
+        }
+
+        /// <summary>
+        /// Arms-only copies of both bodies under the player camera, on the FirstPersonArms layer, plus the overlay
+        /// camera that draws them (and the HUD) on top of the world. Order of bodies matches BuildHumanVisual.
+        /// </summary>
+        public static ViewmodelResult BuildViewmodel(Camera playerCamera, RuntimeAnimatorController controller, int armsLayer)
+        {
+            Shader character = Shader.Find("PaperPushers/Character");
+            Material male = Mat("Body_Male_Arms", character, m =>
+            {
+                m.SetTexture("_MainTex", Tex("T_Superhero_Male_Light.png"));
+                m.SetTexture("_BumpMap", Tex("T_Superhero_Male_Normal.png"));
+                m.SetFloat("_ArmsOnly", 1f);
+            });
+            Material female = Mat("Body_Female_Arms", character, m =>
+            {
+                m.SetTexture("_MainTex", Tex("T_Superhero_Female_Light_BaseColor.png"));
+                m.SetTexture("_BumpMap", Tex("T_Superhero_Female_Normal.png"));
+                m.SetFloat("_ArmsOnly", 1f);
+            });
+
+            // The world camera doesn't draw the arms layer; the overlay camera draws only arms + UI.
+            playerCamera.cullingMask &= ~(1 << armsLayer);
+            var overlayGo = new GameObject("ViewmodelCamera");
+            overlayGo.transform.SetParent(playerCamera.transform, false);
+            Camera overlay = overlayGo.AddComponent<Camera>();
+            overlay.clearFlags = CameraClearFlags.Depth;
+            overlay.cullingMask = (1 << armsLayer) | (1 << 5); // FirstPersonArms + UI
+            overlay.depth = playerCamera.depth + 1f;
+            overlay.fieldOfView = 60f;
+            overlay.nearClipPlane = 0.01f;
+            overlay.farClipPlane = 10f;
+            overlay.enabled = false;
+
+            var root = new GameObject("Viewmodel");
+            root.transform.SetParent(playerCamera.transform, false);
+            var bodies = new List<GameObject>();
+            var renderers = new List<Renderer>();
+            foreach ((string model, Material mat) in new[] { ("Superhero_Male_FullBody", male), ("Superhero_Female_FullBody", female) })
+            {
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>(Q + "Characters/" + model + ".fbx");
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(asset, root.transform);
+                go.name = model.Contains("Female") ? "Arms_Female" : "Arms_Male";
+                go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // models face −Z
+
+                Renderer bodyRenderer = null;
+                foreach (SkinnedMeshRenderer r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    bool isBody = !r.name.StartsWith("Eyes") && !r.name.StartsWith("Eyebrows");
+                    r.enabled = isBody;
+                    r.sharedMaterial = mat;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                    r.updateWhenOffscreen = true;
+                    if (isBody)
+                        bodyRenderer = r;
+                }
+
+                // Shoulders just below and behind the eye, so the raised hands sit in the lower part of the view.
+                Transform head = FindDeep(go.transform, "Head");
+                if (head != null)
+                {
+                    Vector3 headInRoot = root.transform.InverseTransformPoint(head.position);
+                    go.transform.localPosition = -headInRoot; // head at the viewmodel origin; FirstPersonView offsets the root
+                }
+
+                Animator a = go.GetComponent<Animator>();
+                if (a != null)
+                {
+                    a.runtimeAnimatorController = controller;
+                    a.applyRootMotion = false;
+                    a.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                }
+                foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+                    t.gameObject.layer = armsLayer;
+                go.SetActive(bodies.Count == 0);
+                bodies.Add(go);
+                renderers.Add(bodyRenderer);
+            }
+
+            var socket = new GameObject("ViewmodelHandSocket").transform;
+            socket.SetParent(root.transform, false);
+            socket.localPosition = new Vector3(0f, -0.3f, 0.5f);
+            root.layer = armsLayer;
+            root.SetActive(false);
+
+            return new ViewmodelResult
+            {
+                Root = root,
+                OverlayCamera = overlay,
+                Bodies = bodies.ToArray(),
+                Renderers = renderers.ToArray(),
+                HandSocket = socket,
+            };
+        }
+
         private static CharacterAppearance.BodyVariant BuildBody(Transform parent, string model, Material body, Material eyes,
             Material brows, Material tieMaterial, Texture light, Texture dark, (string hair, Material mat)[] hairs)
         {

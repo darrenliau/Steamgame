@@ -17,7 +17,7 @@ namespace PaperPushers.EditorTools
         private const string Root = "Assets/ThirdParty/Quaternius/";
 
         // Bump to force a reimport when these rules change.
-        public override uint GetVersion() => 4;
+        public override uint GetVersion() => 5;
 
         private void OnPreprocessModel()
         {
@@ -110,16 +110,32 @@ namespace PaperPushers.EditorTools
                         bestWeight = kv.Value;
                     }
                 }
+                // Alpha marks the arms (upper arm → fingertips) for the first-person viewmodel, which
+                // draws only those vertices (Character shader, _ArmsOnly).
+                byte arm = ArmWeight(bones, w) > 0.5f ? (byte)255 : (byte)0;
                 colours[i] = best switch
                 {
-                    OutfitRegion.Shirt => new Color32(255, 0, 0, 255),
-                    OutfitRegion.Trousers => new Color32(0, 255, 0, 255),
-                    OutfitRegion.Shoes => new Color32(0, 0, 255, 255),
-                    _ => new Color32(0, 0, 0, 255),
+                    OutfitRegion.Shirt => new Color32(255, 0, 0, arm),
+                    OutfitRegion.Trousers => new Color32(0, 255, 0, arm),
+                    OutfitRegion.Shoes => new Color32(0, 0, 255, arm),
+                    _ => new Color32(0, 0, 0, arm),
                 };
             }
             mesh.colors32 = colours;
         }
+
+        private static float ArmWeight(Transform[] bones, BoneWeight w)
+        {
+            float total = 0f;
+            if (IsArm(bones, w.boneIndex0)) total += w.weight0;
+            if (IsArm(bones, w.boneIndex1)) total += w.weight1;
+            if (IsArm(bones, w.boneIndex2)) total += w.weight2;
+            if (IsArm(bones, w.boneIndex3)) total += w.weight3;
+            return total;
+        }
+
+        private static bool IsArm(Transform[] bones, int index) =>
+            index >= 0 && index < bones.Length && bones[index] != null && OutfitRegions.IsArmBone(bones[index].name);
 
         private static void Add(Dictionary<OutfitRegion, float> totals, Transform[] bones, int index, float weight)
         {

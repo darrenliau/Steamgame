@@ -292,6 +292,19 @@ namespace PaperPushers.EditorTools
             CarrySystem carry = root.AddComponent<CarrySystem>();
             SetProperty(carry, "handSocket", p => p.objectReferenceValue = handSocket);
 
+            // P7.3b: first-person body — arms-only viewmodel under the camera + head hiding / eye camera.
+            int armsLayer = CharacterRigBuilder.EnsureArmsLayer();
+            CharacterRigBuilder.ViewmodelResult vm = CharacterRigBuilder.BuildViewmodel(cam, _humanController, armsLayer);
+            FirstPersonView fpv = root.AddComponent<FirstPersonView>();
+            SetProperty(fpv, "controller", p => p.objectReferenceValue = controller);
+            SetProperty(fpv, "appearance", p => p.objectReferenceValue = human.Appearance);
+            SetProperty(fpv, "characterAnimator", p => p.objectReferenceValue = human.Animator);
+            SetProperty(fpv, "viewmodelCamera", p => p.objectReferenceValue = vm.OverlayCamera);
+            SetProperty(fpv, "viewmodelRoot", p => p.objectReferenceValue = vm.Root);
+            SetArray(fpv, "viewmodelBodies", vm.Bodies);
+            SetArray(fpv, "viewmodelRenderers", vm.Renderers);
+            SetProperty(fpv, "viewmodelHandSocket", p => p.objectReferenceValue = vm.HandSocket);
+
             // Spawned prefabs must never carry a scene id, or FishNet treats every copy as a scene object.
             root.GetComponent<NetworkObject>().SetSceneId(0);
 
@@ -632,6 +645,8 @@ namespace PaperPushers.EditorTools
             SetProperty(view, "progressRing", p => p.objectReferenceValue = ring);
             SetProperty(view, "toastText", p => p.objectReferenceValue = toast);
             BuildMatchHud(hud.transform);
+            foreach (Transform t in hud.GetComponentsInChildren<Transform>(true))
+                t.gameObject.layer = 5; // UI: drawn by whichever camera the HUD is assigned to (overlay when hands show)
         }
 
         private static UnityEngine.UI.Text UiText(string name, Transform parent, Vector2 position, Vector2 size, int fontSize, Color colour)

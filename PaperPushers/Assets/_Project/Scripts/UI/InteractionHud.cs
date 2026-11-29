@@ -35,7 +35,8 @@ namespace PaperPushers.UI
 
         private void LateUpdate()
         {
-            Camera cam = Camera.main;
+            // Draw through the first-person overlay camera when hands are showing, so the hands never cover the HUD.
+            Camera cam = Player.FirstPersonView.ActiveOverlay != null ? Player.FirstPersonView.ActiveOverlay : Camera.main;
             if (canvas != null)
             {
                 canvas.renderMode = cam != null ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;

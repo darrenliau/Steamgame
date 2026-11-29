@@ -39,9 +39,12 @@ namespace PaperPushers.EditorTools
             int exitCode = 0;
             try
             {
-                string root = Arg("-captureRoot") ?? DefaultCaptureRoot;
-                int count = EncodeAll(root);
-                Debug.Log($"[Capture] Encoded {count} video(s) under {root}");
+                // -captureRoot may list several folders separated by '|'.
+                foreach (string root in (Arg("-captureRoot") ?? DefaultCaptureRoot).Split('|'))
+                {
+                    int count = EncodeAll(root);
+                    Debug.Log($"[Capture] Encoded {count} video(s) under {root}");
+                }
 
                 string combine = Arg("-combine");
                 string combineOut = Arg("-combineOut");

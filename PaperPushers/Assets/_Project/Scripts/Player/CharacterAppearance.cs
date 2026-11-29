@@ -32,6 +32,10 @@ namespace PaperPushers.Player
         private MaterialPropertyBlock _block;
 
         public int ActiveBody { get; private set; } = -1;
+
+        /// <summary>The body currently shown (first one until <see cref="Apply"/> runs).</summary>
+        public BodyVariant ActiveVariant =>
+            bodies.Length == 0 ? null : bodies[Mathf.Clamp(ActiveBody < 0 ? 0 : ActiveBody, 0, bodies.Length - 1)];
         public int ActiveHair { get; private set; } = -1;
         public Color Shirt { get; private set; }
 

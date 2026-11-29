@@ -50,7 +50,9 @@ $allOk = (Show-Result 'EditMode' (Join-Path $results 'editmode.xml') $code) -and
 $code = Invoke-Unity @('-runTests', '-testPlatform', 'PlayMode', '-testResults', (Q (Join-Path $results 'playmode.xml'))) 'tests-playmode.log'
 $allOk = (Show-Result 'PlayMode' (Join-Path $results 'playmode.xml') $code) -and $allOk
 
-$code = Invoke-Unity @('-executeMethod', 'PaperPushers.EditorTools.CaptureEncoder.EncodeBatch', '-captureRoot', (Q (Join-Path $captures 'Checkpoint1'))) 'tests-encode.log'
+# Every play-mode recording (Checkpoint1, Characters, Phase*, FirstPerson...); Checkpoint2 encodes its own below.
+$playRoots = @(Get-ChildItem $captures -Directory | Where-Object { $_.Name -ne 'Checkpoint2' } | ForEach-Object { $_.FullName }) -join '|'
+$code = Invoke-Unity @('-executeMethod', 'PaperPushers.EditorTools.CaptureEncoder.EncodeBatch', '-captureRoot', (Q $playRoots)) 'tests-encode.log'
 if ($code -ne 0) { Write-Warning "Video encoding failed - see $(Join-Path $logs 'tests-encode.log')" }
 
 if (-not $SkipCheckpoint2) {

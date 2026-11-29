@@ -24,5 +24,16 @@ namespace PaperPushers.Player
             // head, neck, hands, fingers, twist helpers we don't know about → skin
             return OutfitRegion.Skin;
         }
+
+        /// <summary>Arm bones (upper arm → fingertips): what the first-person viewmodel shows.</summary>
+        public static bool IsArmBone(string boneName)
+        {
+            if (string.IsNullOrEmpty(boneName))
+                return false;
+            string b = boneName.ToLowerInvariant();
+            return b.StartsWith("upperarm") || b.StartsWith("lowerarm") || b.StartsWith("hand") ||
+                   b.StartsWith("thumb") || b.StartsWith("index") || b.StartsWith("middle") ||
+                   b.StartsWith("ring") || b.StartsWith("pinky");
+        }
     }
 }

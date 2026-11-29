@@ -33,6 +33,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _ArmsOnly: 0
     - _ClothSmoothness: 0.12
     - _SkinSmoothness: 0.35
     m_Colors:

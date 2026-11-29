@@ -168,6 +168,20 @@ namespace PaperPushers.Networking
 
             if (teams != null && match.Phase == Match.MatchPhase.Lobby && GUILayout.Button("Switch Team"))
                 teams.RequestSwitch();
+
+            // P7.3b view settings (moves to the real settings screen in P7.2).
+            GUILayout.Space(6);
+            bool hands = GUILayout.Toggle(Player.FirstPersonView.ShowHands, " Show hands (first person)");
+            if (hands != Player.FirstPersonView.ShowHands)
+                Player.FirstPersonView.ShowHands = hands;
+            GUILayout.Label($"Field of view: {Player.FirstPersonView.FieldOfView:F0}");
+            float fov = GUILayout.HorizontalSlider(Player.FirstPersonView.FieldOfView, 60f, 100f);
+            if (Mathf.Abs(fov - Player.FirstPersonView.FieldOfView) > 0.5f)
+                Player.FirstPersonView.FieldOfView = fov;
+            GUILayout.Label($"Hand bob: {Player.FirstPersonView.BobIntensity:P0}");
+            float bob = GUILayout.HorizontalSlider(Player.FirstPersonView.BobIntensity, 0f, 1f);
+            if (Mathf.Abs(bob - Player.FirstPersonView.BobIntensity) > 0.01f)
+                Player.FirstPersonView.BobIntensity = bob;
         }
 
         private static float UiScale() => Mathf.Clamp(Screen.height / 720f, 1f, 3f);

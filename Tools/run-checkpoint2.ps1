@@ -136,6 +136,7 @@ function Get-Status([string]$log) {
         [pscustomobject]@{
             T = [double]$h['t']; Connected = $h['connected'] -eq 'True'; Players = [int]$h['players']
             Owned = [int]$h['owned']; Cameras = [int]$h['cameras']; ServerClients = [int]$h['serverClients']
+            Overlays = [int]$h['overlays']; FpRemote = [int]$h['fpRemote']; SelfHeadHidden = $h['selfHeadHidden'] -eq 'True'
             Others = $others; Stations = $stations; Items = @(Get-Items $h['items'])
         }
     }
@@ -183,7 +184,14 @@ Check 'Each window controls only its own player' (($badOwnH + $badOwnC) -eq 0 -a
 
 $badCamH = @($hostConnected | Where-Object { $_.Cameras -ne 1 }).Count
 $badCamC = @($clientConnected | Where-Object { $_.Cameras -ne 1 }).Count
-Check 'Exactly one active camera per window' (($badCamH + $badCamC) -eq 0) "status lines with cameras != 1: host $badCamH, client $badCamC"
+Check 'Exactly one active camera per window' (($badCamH + $badCamC) -eq 0) "status lines with cameras != 1: host $badCamH, client $badCamC (viewmodel overlays not counted)"
+
+# P7.3b: each window hides its own head + shows its own viewmodel arms, never anyone else's.
+$allStatus = @($hs + $cs + $os | Where-Object { $_.Players -gt 1 })
+$fpLeaks = @($allStatus | Where-Object { $_.FpRemote -gt 0 }).Count
+$tooManyOverlays = @($allStatus | Where-Object { $_.Overlays -gt 1 }).Count
+$ownHeadHidden = @($allStatus | Where-Object { $_.SelfHeadHidden }).Count
+Check 'P7.3b First-person body only on your own screen' ($fpLeaks -eq 0 -and $tooManyOverlays -eq 0 -and $ownHeadHidden -gt 0) "lines where a remote player's head is hidden / has arms: $fpLeaks; lines with >1 viewmodel camera: $tooManyOverlays; lines with own head hidden: $ownHeadHidden of $($allStatus.Count)"
 
 $hostSeesTravel = Get-MaxPeerTravel $hs 'Client_Bot'
 $clientSeesTravel = Get-MaxPeerTravel $cs 'Host_Bot'
