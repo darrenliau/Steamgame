@@ -58,6 +58,9 @@ namespace PaperPushers.Player
         {
             if (IsOwner)
             {
+                // "Alt-tab": F while playing on a PC (or any task at a desk) drops it and goes straight to looking busy.
+                if (PlayerInputReader.LookBusyHeld && !_requested && _interactor != null && _interactor.IsHolding && LookBusySpot.Near(transform.position))
+                    _interactor.CancelHold();
                 bool want = PlayerInputReader.LookBusyHeld && (_requested || (CanLookBusyHere && (_interactor == null || !_interactor.IsHolding)));
                 if (want != _requested)
                 {

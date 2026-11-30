@@ -64,7 +64,7 @@ $observerLog = Join-Path $out 'observer.log'
 #         a debug catch of the observer checks the "SEE ME IN MY OFFICE" broadcast (Accounts has 0 points then).
 $hostArgs = @('-autohost', '-bot', 'circle-right', '-playername', (Q 'Host Bot'),
               '-capture', (Q (Join-Path $out 'host')), '-fishAt', '6', '-pizzaAt', '23', '-pizzaSide', 'A',
-              '-startShiftAt', '4', '-shiftSeconds', '40', '-bossPassive', '-bossCatchAt', '11', '-drawFace', '1', '-kickAt', '57',
+              '-startShiftAt', '4', '-shiftSeconds', '40', '-taskPool', 'power_nap,microwave_fish', '-bossPassive', '-bossCatchAt', '11', '-drawFace', '1', '-kickAt', '57',
               '-quitAfter', '62', '-logFile', (Q $hostLog)) + $window
 $clientArgs = @('-autojoin', 'localhost', '-bot', 'circle-left', '-playername', (Q 'Client Bot'),
                 '-capture', (Q (Join-Path $out 'client')), '-buttonAt', '6', '-napAt', '8', '-napFor', '10',

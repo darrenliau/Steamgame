@@ -19,6 +19,8 @@ namespace PaperPushers.Interaction
         [Tooltip("Where items appear (Timed/AtStart). OnUse items go straight into your hands.")]
         [SerializeField] private Transform spawnPoint;
         [SerializeField] private int maxAlive = 1;
+        [Tooltip("Items spawned here belong to this team (each team's red stapler, P7.1).")]
+        [SerializeField] private Match.TeamId team = Match.TeamId.None;
         [SerializeField] private float interval = 20f;
         [SerializeField] private string verb = "Take";
 
@@ -98,6 +100,8 @@ namespace PaperPushers.Interaction
                 return null;
             NetworkItem item = Instantiate(itemPrefab, position, rotation);
             Spawn(item.gameObject);
+            if (team != Match.TeamId.None)
+                item.ServerSetHomeTeam(team);
             _spawned.Add(item);
             _alive.Value = _spawned.Count;
             Debug.Log($"[Items] {name} spawned {item.DisplayName} ({_alive.Value}/{maxAlive})");

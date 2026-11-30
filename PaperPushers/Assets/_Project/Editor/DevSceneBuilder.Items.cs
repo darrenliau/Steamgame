@@ -71,6 +71,7 @@ namespace PaperPushers.EditorTools
             });
             _stinkPrefab = BuildStinkPrefab();
             _microwaveFish = EnsureMicrowaveFishTask(fish, _stinkPrefab);
+            BuildTaskContent(cake, stapler, pizza); // P7.1
         }
 
         // ------------------------------------------------------------------ data
@@ -222,11 +223,19 @@ namespace PaperPushers.EditorTools
             NamedStandPoint(delivery.transform, "StandPointA", new Vector3(-0.4f, 0.08f, -10.75f), 180f);
             NamedStandPoint(delivery.transform, "StandPointB", new Vector3(0.4f, 0.08f, -10.75f), 180f);
 
-            // The red stapler sits on a desk from the start.
-            var staplerSpot = new GameObject("StaplerSpot");
-            staplerSpot.transform.SetParent(parent, false);
-            staplerSpot.transform.position = new Vector3(-8f, 0.82f, 1f);
-            Spawner(staplerSpot, ItemSpawner.SpawnMode.AtStart, _staplerPrefab, maxAlive: 1, verb: "Take", spawnPoint: staplerSpot.transform);
+            // Each team's prized red stapler sits on one of its desks (P7.1 "Steal the Stapler"); a stolen one comes back
+            // 30 s after it's stashed.
+            StaplerSpot(parent, "StaplerSpot_Accounts", new Vector3(-12f, 0.82f, 0.9f), Match.TeamId.Accounts);
+            StaplerSpot(parent, "StaplerSpot_Marketing", new Vector3(4f, 0.82f, 0.9f), Match.TeamId.Marketing);
+        }
+
+        private static void StaplerSpot(Transform parent, string name, Vector3 position, Match.TeamId team)
+        {
+            var spot = new GameObject(name);
+            spot.transform.SetParent(parent, false);
+            spot.transform.position = position;
+            Spawner(spot, ItemSpawner.SpawnMode.Timed, _staplerPrefab, maxAlive: 1, verb: "Take", interval: 30f, spawnPoint: spot.transform);
+            SetProperty(spot.GetComponent<ItemSpawner>(), "team", p => p.enumValueIndex = (int)team);
         }
 
         private static void Spawner(GameObject go, ItemSpawner.SpawnMode mode, NetworkItem prefab, int maxAlive, string verb,

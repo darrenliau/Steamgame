@@ -66,11 +66,11 @@ namespace PaperPushers.Match
         public IReadOnlyList<string> ServerListFor(TeamId team) => _lists?.For(team) ?? new List<string>();
         public IReadOnlyList<string> ServerContested => _lists?.Contested ?? new List<string>();
 
-        public void ServerDeal(IEnumerable<string> pool, int size, int contested, int seed)
+        public void ServerDeal(IEnumerable<string> pool, int size, int contested, int seed, IReadOnlyCollection<string> alwaysContested = null)
         {
             _pool = pool.Distinct().ToList();
             _rng = new System.Random(seed);
-            _lists = SlackerListRules.Deal(_pool, size, contested, _rng);
+            _lists = SlackerListRules.Deal(_pool, size, contested, _rng, alwaysContested);
             Debug.Log($"[Lists] Dealt: Accounts [{string.Join(",", _lists.Accounts)}] Marketing [{string.Join(",", _lists.Marketing)}] contested [{string.Join(",", _lists.Contested)}]");
             ServerSendAll();
         }

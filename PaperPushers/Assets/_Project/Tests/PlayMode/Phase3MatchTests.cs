@@ -41,12 +41,14 @@ namespace PaperPushers.Tests
             _mouse.MakeCurrent();
             TaskStation.LocalTaskCompleted += OnToast;
             AI.BossAI.DefaultPassive = true; // this test is about scoring; the Boss is Phase4BossTests
+            GameModes.SlackOffMode.PoolOverride = new[] { "power_nap", "microwave_fish" }; // the tasks this test plays
         }
 
         public override void TearDown()
         {
             TaskStation.LocalTaskCompleted -= OnToast;
             AI.BossAI.DefaultPassive = false;
+            GameModes.SlackOffMode.PoolOverride = null;
             if (MatchController.Instance != null)
                 MatchController.Instance.HourChanged -= OnHour;
             if (_recorder != null)

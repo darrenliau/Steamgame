@@ -329,17 +329,31 @@ Players and the Boss are stylised low-poly humans (GDD §9 updated) with animati
 
 ## Phase 7 — Slack Off MVP *(ARCHITECTURE step 10)*
 
-### P7.1 Forbidden task set
+### P7.1 ✅ Forbidden task set
 - **Depends:** P2.3, P3.4, P4.3
 - **Do:** implement as data (plus small mechanics where needed) — target 8:
-  - [ ] Power Nap (P1.4) · [ ] Microwave Fish (P2.3)
-  - [ ] Photocopy Your Face (copier, bright flash = noise + light)
-  - [ ] Steal the Stapler (capture-the-flag between team desks)
-  - [ ] Eat the "DO NOT EAT" Cake (contested)
-  - [ ] Sneak in Pizza (two-person heavy carry from reception)
-  - [ ] Arcade on the Work PC (short minigame; auto-alt-tab with Look Busy)
-  - [ ] Sticky-Note Prank (hold at a rival desk)
+  - [x] Power Nap (P1.4) · [x] Microwave Fish (P2.3)
+  - [x] Photocopy Your Face (copier, bright flash = noise + light)
+  - [x] Steal the Stapler (capture-the-flag between team desks)
+  - [x] Eat the "DO NOT EAT" Cake (contested)
+  - [x] Sneak in Pizza (two-person heavy carry from reception)
+  - [x] Arcade on the Work PC (short minigame; auto-alt-tab with Look Busy)
+  - [x] Sticky-Note Prank (hold at a rival desk)
 - **Done when:** each task works over the network, scores, and can be caught.
+- **Status (2026-11-30):** ✅ All 8 are data assets in `Data/Tasks` plus a few small generic mechanics:
+  - **Team rules:** stations can belong to a team (`TaskStation.owner`), and a task can require your own station, the rival's station, or the *other team's* item (`TaskDefinition.WithTeamRules`; items know their home team).
+  - **Contested and effects:** `AlwaysContested` makes the cake always contested. `TimedEffect` provides the copier flash (a light plus a Flash noise for the Boss) and the sticky notes, which stay for 90 s.
+  - **The tasks:**
+    - Photocopy Your Face: sit on the copier for 4 s, flash, 15 pts.
+    - Steal the Stapler: each team has its own stapler, which comes back 30 s after being stolen. Stash the *rival's* in your own drawer: 25 pts.
+    - Eat the "DO NOT EAT" Cake: contested, 6 s at the break table, 20 pts.
+    - Sneak in Pizza: two people deliver it to their own team's table, 30 pts.
+    - Arcade on the Work PC: 8 s at a monitor, 15 pts. F "alt-tabs" straight into Look Busy.
+    - Sticky-Note Prank: 6 s at the rival's desk, notes appear, 15 pts.
+  - **Tests:** `TaskSetTests` (assets, team rules, cake contested). `Phase7TasksTests` (hosted shift): each of the five one-person tasks completes and scores; own stapler and own desk are refused; pizza refuses one person; the Boss catches someone photocopying for −15. Tests and the bot run pin the Slacker List pool with `SlackOffMode.PoolOverride` / `-taskPool`.
+  - **Not yet tested:**
+    - 👤 Two-person pizza delivery hasn't been played; the bot teams are mixed, so it's covered only by the two-player step rule. Check it in the playtest.
+    - Arcade is hold-to-play, not a real minigame yet; that's polish for later.
 
 ### P7.2 Real menus & settings
 - **Depends:** P3.5

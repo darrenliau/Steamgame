@@ -106,12 +106,29 @@ namespace PaperPushers.GameModes
             return points;
         }
 
+        /// <summary>
+        /// Tests and bot runs: deal only these task ids (e.g. "power_nap,microwave_fish" — also <c>-taskPool</c>), with
+        /// this private list size (a big size puts every pool task on both lists). Null = the normal game.
+        /// </summary>
+        public static IReadOnlyList<string> PoolOverride { get; set; }
+        public static int ListSizeOverride { get; set; }
+
         private void Deal()
         {
             List<string> pool = TaskSystem.Instance != null
                 ? TaskSystem.Instance.AvailableTasks.Where(t => t != null && t.IsForbidden).Select(t => t.Id).ToList()
                 : new List<string>();
-            SlackerLists.Instance?.ServerDeal(pool, Definition.SlackerListSize, Definition.ContestedTasks, _seed + _rotation);
+            IReadOnlyList<string> only = PoolOverride;
+            string arg = Diagnostics.LaunchArgs.Get("-taskPool");
+            if (only == null && !string.IsNullOrEmpty(arg))
+                only = arg.Split(',');
+            if (only != null)
+                pool = pool.Where(only.Contains).ToList();
+            int size = ListSizeOverride > 0 ? ListSizeOverride : Definition.SlackerListSize;
+            List<string> contested = TaskSystem.Instance != null
+                ? TaskSystem.Instance.AvailableTasks.Where(t => t != null && t.AlwaysContested).Select(t => t.Id).ToList()
+                : new List<string>();
+            SlackerLists.Instance?.ServerDeal(pool, size, Definition.ContestedTasks, _seed + _rotation, contested);
         }
 
         private void OnPlayerAssigned(int clientId, TeamId team) => SlackerLists.Instance?.ServerSendTo(clientId, team);

@@ -507,7 +507,7 @@ namespace PaperPushers.EditorTools
             nmGo.AddComponent<DevMenu>();
 
             TaskSystem tasks = nmGo.AddComponent<TaskSystem>();
-            SetArray(tasks, "availableTasks", new Object[] { _powerNap, _microwaveFish }.Where(t => t != null).ToArray());
+            SetArray(tasks, "availableTasks", AllTasks.Cast<Object>().Where(t => t != null).ToArray());
 
             GameObject steamGo = new GameObject("Steam");
             steamGo.AddComponent<SteamBootstrap>();
@@ -559,6 +559,7 @@ namespace PaperPushers.EditorTools
 
             // P2: items, spawners and the microwave station.
             BuildItemStations(parent);
+            BuildTaskStations(parent); // P7.1
         }
 
         /// <summary>Where bots/tests stand to use something (child named "StandPoint", facing it).</summary>

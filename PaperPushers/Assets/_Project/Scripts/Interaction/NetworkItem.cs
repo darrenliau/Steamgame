@@ -24,6 +24,8 @@ namespace PaperPushers.Interaction
         private readonly SyncVar<CarrySystem> _holderB = new SyncVar<CarrySystem>();
         private readonly SyncVar<Vector3> _position = new SyncVar<Vector3>();
         private readonly SyncVar<Quaternion> _rotation = new SyncVar<Quaternion>(Quaternion.identity);
+        /// <summary>Whose item this is (each team has its own red stapler, P7.1). None = nobody's.</summary>
+        private readonly SyncVar<Match.TeamId> _homeTeam = new SyncVar<Match.TeamId>(Match.TeamId.None);
 
         private static readonly List<NetworkItem> AllItems = new List<NetworkItem>();
         private Rigidbody _body;
@@ -36,6 +38,10 @@ namespace PaperPushers.Interaction
 
         public ItemDefinition Definition => definition;
         public string DisplayName => definition != null ? definition.DisplayName : name;
+        public Match.TeamId HomeTeam => _homeTeam.Value;
+
+        /// <summary>Host: set by the spawner that made it.</summary>
+        public void ServerSetHomeTeam(Match.TeamId team) => _homeTeam.Value = team;
         public bool IsHeavy => definition != null && definition.Has(ItemFlags.Heavy);
         public CarrySystem HolderA => _holderA.Value;
         public CarrySystem HolderB => _holderB.Value;
@@ -52,6 +58,7 @@ namespace PaperPushers.Interaction
             _colliders = GetComponentsInChildren<Collider>(true);
             _holderA.OnChange += (_, __, ___) => Refresh();
             _holderB.OnChange += (_, __, ___) => Refresh();
+            _homeTeam.OnChange += (_, __, ___) => Refresh();
         }
 
         private void OnEnable() => AllItems.Add(this);
@@ -280,7 +287,10 @@ namespace PaperPushers.Interaction
             if (definition.Has(ItemFlags.Contraband)) flags.Add("CONTRABAND");
             if (definition.Has(ItemFlags.Smelly)) flags.Add("SMELLY");
             if (definition.Has(ItemFlags.Heavy)) flags.Add("HEAVY (2)");
-            return flags.Count == 0 ? definition.DisplayName : $"{definition.DisplayName}\n{string.Join(" · ", flags)}";
+            string title = _homeTeam.Value != Match.TeamId.None
+                ? $"{Match.TeamManager.NameOf(_homeTeam.Value)}'s {definition.DisplayName}"
+                : definition.DisplayName;
+            return flags.Count == 0 ? title : $"{title}\n{string.Join(" · ", flags)}";
         }
     }
 }

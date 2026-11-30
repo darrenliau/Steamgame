@@ -42,12 +42,14 @@ namespace PaperPushers.Tests
             _keyboard.MakeCurrent();
             _mouse.MakeCurrent();
             BossAI.DefaultPassive = false;
+            GameModes.SlackOffMode.PoolOverride = new[] { "power_nap", "microwave_fish" }; // napping must be on the list
             PenaltySystem.Caught += OnCaught;
         }
 
         public override void TearDown()
         {
             PenaltySystem.Caught -= OnCaught;
+            GameModes.SlackOffMode.PoolOverride = null;
             if (_recorder != null)
             {
                 _recorder.StopRecording();

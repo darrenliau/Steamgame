@@ -154,10 +154,16 @@ namespace PaperPushers.Match
         }
 
         /// <summary>Deal fresh lists from the task pool. Contested tasks are picked first and kept off the private lists.</summary>
-        public static Lists Deal(IReadOnlyList<string> pool, int size, int contested, Random rng)
+        public static Lists Deal(IReadOnlyList<string> pool, int size, int contested, Random rng, IReadOnlyCollection<string> alwaysContested = null)
         {
             var lists = new Lists();
             List<string> shuffled = pool.Distinct().OrderBy(_ => rng.Next()).ToList();
+            if (alwaysContested != null && contested > 0)
+            {
+                // Tasks that are contested by design (the one cake) go first.
+                List<string> first = shuffled.Where(alwaysContested.Contains).ToList();
+                shuffled = first.Concat(shuffled.Where(t => !alwaysContested.Contains(t))).ToList();
+            }
             int c = Math.Min(contested, Math.Max(0, shuffled.Count - 1)); // keep at least one task for private lists
             lists.Contested.AddRange(shuffled.Take(c));
             List<string> rest = shuffled.Skip(c).ToList();

@@ -116,6 +116,13 @@ namespace PaperPushers.Interaction
             }
         }
 
+        /// <summary>Owner: let go of E now (Arcade's "alt-tab" into Look Busy, P7.1).</summary>
+        public void CancelHold()
+        {
+            if (IsHolding)
+                StopHolding();
+        }
+
         private void StopHolding()
         {
             IsHolding = false;

@@ -18,6 +18,10 @@ namespace PaperPushers.Tasks
     {
         [SerializeField] private StationType stationType = StationType.Desk;
         [SerializeField] private string displayName = "Station";
+        [Tooltip("The team this station belongs to (team desks, stashes). None = shared.")]
+        [SerializeField] private Match.TeamId owner = Match.TeamId.None;
+
+        public Match.TeamId Owner => owner;
 
         // Synced display state so every client can show the progress bar.
         private readonly SyncVar<string> _taskName = new SyncVar<string>(string.Empty);
@@ -88,7 +92,19 @@ namespace PaperPushers.Tasks
 
         public InteractionKind Kind => InteractionKind.Hold;
 
-        public bool CanInteract(Interactor who) => CurrentTask() != null && !IsBusy && OnSlackerList(who) && HasRequiredItem(who);
+        public bool CanInteract(Interactor who) => CurrentTask() != null && !IsBusy && OnSlackerList(who) && HasRequiredItem(who) && TeamRulesOk(who);
+
+        /// <summary>P7.1: your own stash / the rival's desk / the other team's stapler.</summary>
+        private bool TeamRulesOk(Interactor who)
+        {
+            TaskDefinition def = CurrentTask();
+            if (def == null || (def.StationTeam == StationTeamRule.Any && !def.ItemFromRival))
+                return true;
+            Match.TeamId team = Match.TeamManager.Instance != null && who != null ? Match.TeamManager.Instance.TeamOf(who.OwnerId) : Match.TeamId.None;
+            CarrySystem carry = who != null ? who.GetComponent<CarrySystem>() : null;
+            Match.TeamId itemTeam = carry != null && carry.Held != null ? carry.Held.HomeTeam : Match.TeamId.None;
+            return TaskDefinition.TeamRulesAllow(def.StationTeam, def.ItemFromRival, team, owner, itemTeam);
+        }
 
         /// <summary>
         /// During a match only tasks on your team's Slacker List (or contested) can be started. The host checks the
@@ -120,7 +136,17 @@ namespace PaperPushers.Tasks
                 return $"{def.DisplayName} (in progress…)";
             ItemDefinition need = RequiredItem;
             if (need != null && !HasRequiredItem(who))
-                return $"{def.DisplayName} (needs {need.DisplayName})";
+                return $"{def.DisplayName} (needs {(def.ItemFromRival ? "the other team's " : "")}{need.DisplayName})";
+            if (!TeamRulesOk(who))
+            {
+                Match.TeamId team = Match.TeamManager.Instance != null && who != null ? Match.TeamManager.Instance.TeamOf(who.OwnerId) : Match.TeamId.None;
+                bool stationOk = TaskDefinition.TeamRulesAllow(def.StationTeam, false, team, owner, Match.TeamId.None);
+                if (!stationOk && def.StationTeam == StationTeamRule.OwnTeam)
+                    return $"{def.DisplayName} (at your own team's {displayName})";
+                if (!stationOk && def.StationTeam == StationTeamRule.RivalTeam)
+                    return $"{def.DisplayName} (only at the other team's desk)";
+                return $"{def.DisplayName} (bring the other team's {need?.DisplayName ?? "item"}, not yours)";
+            }
             return def.DisplayName;
         }
 

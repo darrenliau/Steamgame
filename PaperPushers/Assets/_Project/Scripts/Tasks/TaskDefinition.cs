@@ -18,6 +18,24 @@ namespace PaperPushers.Tasks
         Fridge = 5,
         Reception = 6,
         Phone = 7,
+        /// <summary>A team's drawer where stolen staplers are stashed (P7.1).</summary>
+        Stash = 8,
+        /// <summary>A team's desk cluster where smuggled pizza is delivered (P7.1).</summary>
+        PizzaDrop = 9,
+        /// <summary>A team's desk you can cover in sticky notes (P7.1).</summary>
+        PrankDesk = 10,
+        /// <summary>Somewhere to sit and eat the cake (P7.1).</summary>
+        CakeTable = 11,
+    }
+
+    /// <summary>Whose station a task can be done at (stations may belong to a team).</summary>
+    public enum StationTeamRule
+    {
+        Any = 0,
+        /// <summary>Only at your own team's station (stash, pizza delivery).</summary>
+        OwnTeam = 1,
+        /// <summary>Only at the other team's station (sticky-note prank).</summary>
+        RivalTeam = 2,
     }
 
     [Serializable]
@@ -167,6 +185,44 @@ namespace PaperPushers.Tasks
         {
             completionEffect = effect;
             return this;
+        }
+
+        [Tooltip("Whose station this can be done at (team-owned stations, P7.1).")]
+        [SerializeField] private StationTeamRule stationTeam = StationTeamRule.Any;
+        [Tooltip("The required item must belong to the other team (stealing their stapler).")]
+        [SerializeField] private bool itemFromRival;
+
+        public StationTeamRule StationTeam => stationTeam;
+        public bool ItemFromRival => itemFromRival;
+
+        [Tooltip("Always dealt as a contested task (both teams race for it — the one cake).")]
+        [SerializeField] private bool alwaysContested;
+        public bool AlwaysContested => alwaysContested;
+
+        public TaskDefinition AsContested()
+        {
+            alwaysContested = true;
+            return this;
+        }
+
+        public TaskDefinition WithTeamRules(StationTeamRule station, bool rivalItem = false)
+        {
+            stationTeam = station;
+            itemFromRival = rivalItem;
+            return this;
+        }
+
+        /// <summary>Pure rule: may a worker on <paramref name="workerTeam"/> do this task at a station owned by
+        /// <paramref name="stationOwner"/>, carrying an item from <paramref name="itemTeam"/>? (None = no team.)</summary>
+        public static bool TeamRulesAllow(StationTeamRule rule, bool rivalItem, Match.TeamId workerTeam, Match.TeamId stationOwner, Match.TeamId itemTeam)
+        {
+            if (rule == StationTeamRule.OwnTeam && (workerTeam == Match.TeamId.None || stationOwner != workerTeam))
+                return false;
+            if (rule == StationTeamRule.RivalTeam && (workerTeam == Match.TeamId.None || stationOwner == workerTeam || stationOwner == Match.TeamId.None))
+                return false;
+            if (rivalItem && (workerTeam == Match.TeamId.None || itemTeam == Match.TeamId.None || itemTeam == workerTeam))
+                return false;
+            return true;
         }
 
 #if UNITY_EDITOR
