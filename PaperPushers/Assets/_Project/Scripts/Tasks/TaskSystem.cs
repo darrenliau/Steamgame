@@ -192,6 +192,9 @@ namespace PaperPushers.Tasks
             Unbind(station);
             _active.Remove(task);
             station.ServerShow(null, 0f, 0);
+            // A machine finishing by itself goes *ding* (the microwave) — the Boss can hear it too.
+            if (task.Definition.Steps[task.Definition.Steps.Count - 1].Automatic)
+                NoiseSystem.Emit(station.transform.position, 0.35f, NoiseType.Ding, -1);
             Debug.Log($"[Tasks] Completed '{task.Definition.DisplayName}' (#{task.Id}) by client(s) {string.Join(",", task.Contributors)} — {task.Definition.Points} pts");
             task.AwardedPoints = CompletionScorer != null ? CompletionScorer(task, task.Contributors) : task.Definition.Points;
             station.ServerNotifyCompleted(task);

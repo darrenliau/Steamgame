@@ -365,7 +365,8 @@ function Get-HourBoss([string]$log) {
     $map = @{}
     Select-String -Path $log -Pattern 'EVENT t=[\d.]+ hour (\d\d):00 .*boss=\(([-\d.]+),([-\d.]+),([-\d.]+)\)' | ForEach-Object {
         $g = $_.Matches[0].Groups
-        $map[$g[1].Value] = [double[]]@([double]$g[2].Value, [double]$g[3].Value, [double]$g[4].Value)
+        # First event per hour only (a kicked window can re-fire hour events while disconnecting).
+        if (-not $map.ContainsKey($g[1].Value)) { $map[$g[1].Value] = [double[]]@([double]$g[2].Value, [double]$g[3].Value, [double]$g[4].Value) }
     }
     return $map
 }

@@ -369,10 +369,16 @@ Players and the Boss are stylised low-poly humans (GDD §9 updated) with animati
   - **Tests:** `Phase7MenuTests` clicks through the whole trip using only menu buttons: main menu → host local test → lobby (listed with team) → ready → settings (values saved) → start → Esc pause → resume → leave → main menu. The debug menu stays hidden.
   - 👤 Steam hosting and inviting from the new menu are checked in Checkpoint 3 (the buttons call the same SteamLobby code as before).
 
-### P7.3 Juice pass (greybox-level)
+### P7.3 ✅ Juice pass (greybox-level)
 - **Depends:** P7.1
 - **Do:** basic SFX (footsteps, snore, microwave ding, copier, Boss whistle), simple particle effects (stink cloud, confetti on results), camera shake on being caught. Name-tag readability: white tags vanish against light walls/sign boards (seen in Checkpoint 2 screenshots) — add a dark backing plate or outline.
 - **Done when:** every task and catch has audible/visual feedback.
+- **Status (2026-11-30):** ✅ The sounds are synthesised in code (`Audio/SfxSynth`: no audio files, no licences; real recordings come in P9) and played through a pool (`Audio/Sfx`, 3D or 2D).
+  - **Noise relay:** `AI/NoiseBroadcaster` (Match) relays every host noise to all clients, so snoring, the copier, the microwave ding (new: automatic task steps ding, and the Boss hears it) and chatter play where they happen.
+  - **Event sounds:** `Audio/GameFeedback` plays a chime at whoever finishes a task, the Boss's whistle when he starts confronting, a sting when someone's caught (loud for the victim, whose camera also shakes via `Player/CameraShake`), a bell at 09:00, and a fanfare + confetti at 17:00. `Audio/Footsteps` paces steps by real speed.
+  - **Particles and name tags:** the stink cloud now puffs green particles. Name tags get a dark plate that resizes to the name (`UI/NameTagPlate`).
+  - **Tests:** `SfxTests` (every sound audible, short, no clipping). `Phase7FeedbackTests`: footsteps, bell, snore/ding relayed, copier + chime, whistle + sting + camera shake on a catch, fanfare + confetti, and the plate fits the name.
+  - 👤 Whether the sounds are pleasant or annoying needs a listen; they're placeholders. The name-tag plate is size-tested but hasn't been seen on another player in a screenshot yet (the bot views never frame one).
 
 ### P7.3b ✅ First-person body — see your own hands and legs *(human request, 2026-11-29)*
 Today first person shows only the crosshair (the owner's body renders shadows-only). Reference: Counter-Strike's **viewmodel** arms, plus "full-body awareness" so you see your legs when you look down.
@@ -460,3 +466,4 @@ Record choices made during implementation (date — decision — why).
 - 2026-11-30 — **Phase 4 (the Boss) done** (P4.1–P4.5, see statuses). Snitch rule as built: a true tip needs a rival slacking *right now* (he goes to the nearest one); otherwise your team and you get the warning. Bot runs keep the Boss passive. Next: **Phase 5 (proximity voice)** / Phase 6; Checkpoint 3 (two-PC Steam test) still deferred to the end by the human.
 - 2026-11-30 — **Phase 5 (proximity voice) done** (see statuses). Voice packets carry a codec tag: Steam Voice for real microphones, 16 kHz µ-law for the test tone, so tests and bots cover the whole pipeline without Steam. Local (non-Steam) games have no microphone, as planned. The Steam microphone path is verified in Checkpoint 3. Next: **Phase 6 (Draw Your Worker)**.
 - 2026-11-30 — **Phase 6 (Draw Your Worker) done** (see statuses). The 3D humans get a transparent paper-face quad on the head bone (not a capsule head). Faces are only PNG bytes, sent in 16 KB chunks, capped at 64 KB. Voice: the jitter buffer now grows its cushion after a dropout. Next: **Phase 7 (Slack Off MVP: main menu, settings, content, playtests)**; Checkpoint 3 (two-PC Steam test) still last.
+- 2026-11-30 — **P7.1–P7.3 done** (eight forbidden tasks, real menus + settings, greybox juice with synthesised sounds). Phase 7 is left with P7.4 (👤 playtests). Checkpoint 3 (two-PC Steam test) is still the human's last step before playtests.

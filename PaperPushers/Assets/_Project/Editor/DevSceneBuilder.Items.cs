@@ -69,6 +69,7 @@ namespace PaperPushers.EditorTools
                 Part(v, PrimitiveType.Cube, "Box", Vector3.zero, new Vector3(0.9f, 0.1f, 0.9f), "Cardboard", Quaternion.identity);
                 Part(v, PrimitiveType.Cube, "Logo", new Vector3(0f, 0.051f, 0f), new Vector3(0.3f, 0.002f, 0.3f), "Button", Quaternion.identity);
             });
+            BuildConfettiPrefab(); // P7.3
             _stinkPrefab = BuildStinkPrefab();
             _microwaveFish = EnsureMicrowaveFishTask(fish, _stinkPrefab);
             BuildTaskContent(cake, stapler, pizza); // P7.1
@@ -143,6 +144,7 @@ namespace PaperPushers.EditorTools
             Puff(cloud, new Vector3(0.9f, 0.3f, 0.2f), 1.4f, green);
             Puff(cloud, new Vector3(-0.8f, 0.4f, -0.3f), 1.5f, green);
             Puff(cloud, new Vector3(0.1f, 0.9f, 0.6f), 1.2f, green);
+            AddStinkParticles(root); // P7.3
 
             root.AddComponent<NetworkObject>();
             StinkZone zone = root.AddComponent<StinkZone>();

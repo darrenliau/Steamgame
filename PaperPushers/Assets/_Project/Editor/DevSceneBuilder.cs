@@ -301,6 +301,8 @@ namespace PaperPushers.EditorTools
             AddVoice(root);
             // P6: your drawing on your face.
             AddFaces(root, human);
+            // P7.3: footsteps, camera shake, readable name tag.
+            AddJuice(root, human, cam, nameTag);
 
             // P7.3b: first-person body — arms-only viewmodel under the camera + head hiding / eye camera.
             int armsLayer = CharacterRigBuilder.EnsureArmsLayer();
@@ -349,6 +351,7 @@ namespace PaperPushers.EditorTools
             BuildHud();
             BuildDrawingScreen();
             BuildMenus(); // P7.2
+            BuildFeedback(); // P7.3
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
