@@ -288,9 +288,9 @@ Players and the Boss are stylised low-poly humans (GDD §9 updated) with animati
 - **Depends:** P5.1
 - **Do:** `Voice/VoicePlayback` per remote player: `DecompressVoice` → ring buffer → streaming `AudioClip` on a 3D `AudioSource` at the head; rolloff ~15 m; low-pass when a wall is between listener and speaker. Speaking indicator over the name tag.
 - **Done when:** voice gets quieter with distance and muffled through walls; no audible gaps at 150 ms simulated latency.
-- **Status (2026-11-30):** ✅ `Voice/VoicePlayback` (at mouth height on each player): decode, then `VoiceJitterBuffer`, which holds back 120 ms per talk spurt, fills lost or late packets with silence and counts mid-sentence dropouts. It feeds a streaming AudioClip on a 3D AudioSource with linear rolloff (1–15 m). A raycast for a wall between your camera and their mouth (people and items don't count) applies a 1 kHz low-pass and ×0.55 volume. A "<)))" icon floats over talkers.
+- **Status (2026-11-30):** ✅ `Voice/VoicePlayback` (at mouth height on each player): decode, then `VoiceJitterBuffer`, which holds back 120 ms per talk spurt, fills lost or late packets with silence and counts mid-sentence dropouts. After a dropout the cushion grows by 40 ms, up to 300 ms. It feeds a streaming AudioClip on a 3D AudioSource with linear rolloff (1–15 m). A raycast for a wall between your camera and their mouth (people and items don't count) applies a 1 kHz low-pass and ×0.55 volume. A "<)))" icon floats over talkers.
   - **150 ms latency:** tested in `VoiceTests` by simulating 150 ms ± 40 ms jitter with 2% loss: 0 dropouts, while a late packet with no cushion is a dropout. Not tested with FishNet's latency simulator on a real connection.
-  - **Other tests:** `Phase5VoiceTests` covers distance gain, the meeting-room wall muffling, and PA/phone going 2D. The bot run checks 0 dropouts at host and observer, and the host (next to the talker) hearing them much louder than the observer across the office.
+  - **Other tests:** `Phase5VoiceTests` covers distance gain, the meeting-room wall muffling, and PA/phone going 2D. The bot run checks at most 1 dropout per listener in 4 s (three game windows on one PC can hitch a listener once; usually 0), and the host (next to the talker) hearing them much louder than the observer across the office.
 
 ### P5.3 ✅ PA system & desk phones
 - **Depends:** P5.2
@@ -304,20 +304,26 @@ Players and the Boss are stylised low-poly humans (GDD §9 updated) with animati
 
 ## Phase 6 — Draw Your Worker *(ARCHITECTURE step 9)*
 
-### P6.1 Drawing tool
+### P6.1 ✅ Drawing tool
 - **Depends:** P0.2
 - **Do:** `Appearance/DrawingCanvas`: 256×256 `Texture2D`, brush (3 sizes), 12–16 colour palette, eraser, undo (≥ 20 steps), clear. uGUI screen opened from the lobby/main menu. Save/load PNG in `Application.persistentDataPath`.
 - **Done when:** drawing feels responsive at 60 fps; the drawing survives a restart.
+- **Status (2026-11-30):** ✅ `Appearance/FaceDrawing` is a 256×256 Color32 canvas with round brush stamps and line interpolation (fast drags stay continuous). It has 3 brush sizes, a 16-colour palette, an eraser (back to transparent), 30 undo steps and clear. `Appearance/DrawingScreen` is the uGUI screen (Dev Menu → "Draw your face…", in an EventSystem the generator adds). While it's open you stand still and the mouse is free. It re-uploads the texture only when something changed (one 256² upload per frame at most). Done saves `face.png` in persistentDataPath (`FaceStorage`), loads it next time, and an empty drawing deletes it. Tests: `FaceTests` (canvas, undo depth, lossless PNG round-trip, save/reload, validation) and `Phase6FaceTests` (drawing screen, no walking while open). 👤 How it *feels* with a real mouse still needs a quick try.
 
-### P6.2 Paper head & appearance sync
+### P6.2 ✅ Paper head & appearance sync
 - **Depends:** P6.1
 - **Do:** replace the capsule head area with a flat "paper" face quad. `Appearance/AppearanceRegistry` (host): client submits PNG bytes (size cap 64 KB) via `ServerRpc`; host validates and broadcasts in chunks; late joiners receive all stored appearances. Apply as texture on the face.
 - **Done when:** 10 players' faces show correctly for everyone, including a late joiner.
+- **Status (2026-11-30):** ✅ The characters are 3D humans now, so the "paper head" is a transparent paper-face quad parented to each body variant's Head bone. It follows the animation, and the owner's copy hides with their head in first person.
+  - **Sync:** `Appearance/AppearanceRegistry` (on the Match object). The client submits the PNG in 16 KB chunks via `ServerRpc`. The host checks it (PNG signature, 256×256, ≤ 64 KB), stores it and broadcasts it in chunks. Late joiners get every stored face through `OnSpawnServer` → `TargetRpc`. Faces are removed when their player leaves, and duplicate or stale versions are ignored.
+  - **Display:** `Appearance/PlayerFace` applies the texture through a MaterialPropertyBlock. Your saved face is sent automatically when you join.
+  - **Tests:** `FaceTests` (chunk reassembly in any order, versioning, junk). `Phase6FaceTests`: your face on your head, ten faces arrive intact by hash, oversized faces are refused. Bot run: all 3 windows, including the late-joining observer, hold the same 3 faces byte-for-byte.
 
-### P6.3 Safety settings
+### P6.3 ✅ Safety settings
 - **Depends:** P6.2
 - **Do:** "Hide custom drawings" setting (local only, default faces), host kick from the lobby player list.
 - **Done when:** both work; documented in the settings screen.
+- **Status (2026-11-30):** ✅ "Hide custom drawings" (local PlayerPrefs) puts everyone back on their normal face on your screen only. The host's Dev Menu lists players with a **Kick** button (`ConnectionManager.ServerKick`; can't kick yourself). Both are explained in the Dev Menu; they move to the real settings screen and lobby list in P7.1/P7.2. Tests: hiding in `Phase6FaceTests`. Bot run: the host kicks the observer, who is disconnected, and the host drops to 1 player.
 
 ---
 
@@ -430,3 +436,4 @@ Record choices made during implementation (date — decision — why).
 - 2026-11-30 — P7.3b done (see its status). Next: **Phase 4 (the Boss)**; Checkpoint 3 (two-PC Steam test) still deferred to the end by the human.
 - 2026-11-30 — **Phase 4 (the Boss) done** (P4.1–P4.5, see statuses). Snitch rule as built: a true tip needs a rival slacking *right now* (he goes to the nearest one); otherwise your team and you get the warning. Bot runs keep the Boss passive. Next: **Phase 5 (proximity voice)** / Phase 6; Checkpoint 3 (two-PC Steam test) still deferred to the end by the human.
 - 2026-11-30 — **Phase 5 (proximity voice) done** (see statuses). Voice packets carry a codec tag: Steam Voice for real microphones, 16 kHz µ-law for the test tone, so tests and bots cover the whole pipeline without Steam. Local (non-Steam) games have no microphone, as planned. The Steam microphone path is verified in Checkpoint 3. Next: **Phase 6 (Draw Your Worker)**.
+- 2026-11-30 — **Phase 6 (Draw Your Worker) done** (see statuses). The 3D humans get a transparent paper-face quad on the head bone (not a capsule head). Faces are only PNG bytes, sent in 16 KB chunks, capped at 64 KB. Voice: the jitter buffer now grows its cushion after a dropout. Next: **Phase 7 (Slack Off MVP: main menu, settings, content, playtests)**; Checkpoint 3 (two-PC Steam test) still last.

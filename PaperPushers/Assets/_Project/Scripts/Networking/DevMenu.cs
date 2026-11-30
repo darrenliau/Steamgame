@@ -169,6 +169,15 @@ namespace PaperPushers.Networking
             if (teams != null && match.Phase == Match.MatchPhase.Lobby && GUILayout.Button("Switch Team"))
                 teams.RequestSwitch();
 
+            // P6: draw your face; safety.
+            if (Appearance.DrawingScreen.Instance != null && GUILayout.Button("Draw your face…"))
+                Appearance.DrawingScreen.Instance.Open();
+            bool hide = GUILayout.Toggle(Appearance.FaceStorage.HideCustomDrawings, " Hide custom drawings (everyone gets a normal face)");
+            if (hide != Appearance.FaceStorage.HideCustomDrawings)
+                Appearance.FaceStorage.HideCustomDrawings = hide;
+            if (conn.IsServerRunning)
+                DrawKickList(conn);
+
             // P4: the host can make the Boss harmless for practice.
             AI.BossAI boss = AI.BossAI.Instance;
             if (conn.IsServerRunning && boss != null)
@@ -192,6 +201,22 @@ namespace PaperPushers.Networking
             float bob = GUILayout.HorizontalSlider(Player.FirstPersonView.BobIntensity, 0f, 1f);
             if (Mathf.Abs(bob - Player.FirstPersonView.BobIntensity) > 0.01f)
                 Player.FirstPersonView.BobIntensity = bob;
+        }
+
+        /// <summary>P6.3 host: the player list with a Kick button for everyone but you.</summary>
+        private static void DrawKickList(ConnectionManager conn)
+        {
+            foreach (Player.PlayerIdentity p in Object.FindObjectsByType<Player.PlayerIdentity>())
+            {
+                if (p.IsOwner)
+                    continue;
+                string name = string.IsNullOrEmpty(p.DisplayName) ? $"Worker #{p.OwnerId}" : p.DisplayName;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(name, GUILayout.Width(Width * 0.6f));
+                if (GUILayout.Button("Kick"))
+                    conn.ServerKick(p.OwnerId);
+                GUILayout.EndHorizontal();
+            }
         }
 
         /// <summary>P5 voice settings (move to the real settings screen in P7.2).</summary>

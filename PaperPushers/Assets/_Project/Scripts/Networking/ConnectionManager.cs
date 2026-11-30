@@ -124,6 +124,18 @@ namespace PaperPushers.Networking
             return FinishStart(ok, $"join Steam host {hostSteamId64}");
         }
 
+        /// <summary>Host (PLAN P6.3): remove a player from the game. They go back to the menu.</summary>
+        public bool ServerKick(int clientId)
+        {
+            if (!IsServerRunning || networkManager.ServerManager.Clients == null || !networkManager.ServerManager.Clients.ContainsKey(clientId))
+                return false;
+            if (networkManager.ClientManager.Connection != null && networkManager.ClientManager.Connection.ClientId == clientId)
+                return false; // not yourself
+            Debug.Log($"[Connection] Kicked client {clientId}");
+            networkManager.ServerManager.Kick(clientId, FishNet.Managing.Server.KickReason.Unset, FishNet.Managing.Logging.LoggingType.Off);
+            return true;
+        }
+
         // ---------- Shared ----------
 
         public void Disconnect()

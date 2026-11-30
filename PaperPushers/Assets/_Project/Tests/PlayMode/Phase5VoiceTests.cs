@@ -121,7 +121,8 @@ namespace PaperPushers.Tests
             speakerGo.transform.position = listener.position + new Vector3(0f, 0f, 3f);
             yield return Feed(speaker, 10);
             Assert.That(speaker.PacketsReceived, Is.EqualTo(10));
-            Assert.That(speaker.Buffer.Buffered, Is.GreaterThan(0), "decoded into the jitter buffer");
+            Assert.That(speaker.SamplesDecoded, Is.EqualTo(10 * 320), "every packet decoded into the jitter buffer");
+            Assert.That(speaker.Buffer.SampleRate, Is.EqualTo(VoicePacket.MuLawSampleRate));
             Assert.That(source.isPlaying, Is.True, "streaming clip playing");
             Assert.That(speaker.Route, Is.EqualTo(VoiceRoute.Positional));
             Assert.That(speaker.Muffled, Is.False, "nothing in between");

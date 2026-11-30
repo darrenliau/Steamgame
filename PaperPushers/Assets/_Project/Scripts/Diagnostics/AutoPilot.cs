@@ -27,6 +27,8 @@ namespace PaperPushers.Diagnostics
     ///   -bossPassive                host: the Boss patrols and notices, but never catches (keeps scripted timelines intact)
     ///   -voiceTone                  use a test tone instead of the (Steam) microphone (P5)
     ///   -talkAt &lt;seconds&gt; -talkFor &lt;seconds&gt;  hold push-to-talk for a while
+    ///   -drawFace &lt;seed&gt;            draw a face (generated from the seed) and send it when joining (P6)
+    ///   -kickAt &lt;seconds&gt;          host: kick the last player to join (P6.3)
     ///   -leaveAfter &lt;seconds&gt;      Leave the game this long after start
     ///   -quitAfter &lt;seconds&gt;       quit the app this long after start
     /// Prints "[AutoPilot] STATUS ..." once a second, and "[AutoPilot] EVENT ..." on milestones.
@@ -90,6 +92,9 @@ namespace PaperPushers.Diagnostics
         private float _bossCatchAt;
         private bool _bossCatchDone;
         private float _talkAt = -1f;
+        private float _kickAt = -1f;
+        private bool _kickDone;
+        private bool _wasConnected;
         private float _talkFor;
         private readonly HashSet<int> _heardFrom = new HashSet<int>();
 
@@ -124,6 +129,14 @@ namespace PaperPushers.Diagnostics
             _snitchAt = LaunchArgs.GetFloat("-snitchAt", -1f);
             _talkAt = LaunchArgs.GetFloat("-talkAt", -1f);
             _talkFor = LaunchArgs.GetFloat("-talkFor", 4f);
+            _kickAt = LaunchArgs.GetFloat("-kickAt", -1f);
+            string faceSeed = LaunchArgs.Get("-drawFace");
+            if (faceSeed != null && int.TryParse(faceSeed, out int seed))
+            {
+                byte[] png = Appearance.FaceStorage.EncodePng(GenerateFace(seed));
+                Appearance.AppearanceRegistry.LocalFaceOverride = png;
+                LogEvent($"my-face hash={Appearance.FaceRules.Hash(png)}");
+            }
             if (LaunchArgs.Has("-voiceTone"))
                 Voice.VoiceChat.SourceOverride = () => new Voice.ToneVoiceSource();
             Voice.VoiceChat.Heard += OnVoiceHeard;
@@ -168,6 +181,33 @@ namespace PaperPushers.Diagnostics
                     v.OwnerId, p.PacketsReceived, p.Buffer?.Gaps ?? 0, p.Buffer?.LostPackets ?? 0, p.Gain, p.Muffled ? 1 : 0, p.Route));
             }
             return string.Format(CultureInfo.InvariantCulture, " voiceSent={0} voice=[{1}]", sent, sb);
+        }
+
+        // P6: faces this window has, as " faces=[clientId:hash;…]".
+        private static string FacesStatus()
+        {
+            Appearance.AppearanceRegistry r = Appearance.AppearanceRegistry.Instance;
+            if (r == null)
+                return string.Empty;
+            string all = string.Join(";", r.ClientsWithFaces.OrderBy(id => id)
+                .Select(id => string.Format(CultureInfo.InvariantCulture, "{0}:{1}", id, r.FaceHash(id))));
+            return $" faces=[{all}]";
+        }
+
+        /// <summary>A simple, different face per seed: two eyes and a mouth in seed-picked colours and places.</summary>
+        private static Appearance.FaceDrawing GenerateFace(int seed)
+        {
+            var rng = new System.Random(seed);
+            var d = new Appearance.FaceDrawing();
+            Color32 eyes = Appearance.FaceDrawing.Palette[rng.Next(Appearance.FaceDrawing.Palette.Length)];
+            Color32 mouth = Appearance.FaceDrawing.Palette[4 + rng.Next(8)];
+            int eyeY = 160 + rng.Next(30), spread = 40 + rng.Next(25);
+            d.Stamp(128 - spread, eyeY, 8 + rng.Next(6), eyes);
+            d.Stamp(128 + spread, eyeY, 8 + rng.Next(6), eyes);
+            int mouthY = 70 + rng.Next(30);
+            d.Line(80, mouthY + rng.Next(20), 128, mouthY, 5, mouth);
+            d.Line(128, mouthY, 176, mouthY + rng.Next(20), 5, mouth);
+            return d;
         }
 
         // P4: what every window hears about the Boss.
@@ -234,6 +274,7 @@ namespace PaperPushers.Diagnostics
             {
                 _connectedAt = Time.time;
                 LogEvent("connected");
+                _wasConnected = true;
             }
 
             List<PlayerController> players = Players(out PlayerController self);
@@ -265,6 +306,20 @@ namespace PaperPushers.Diagnostics
             {
                 _shiftStarted = Match.MatchController.Instance.ServerStartShift();
                 LogEvent($"start-shift ok={_shiftStarted}");
+            }
+
+            // P6.3: being kicked shows up as losing the connection without having pressed Leave.
+            if (_wasConnected && cm != null && !cm.IsClientConnected && !_left)
+            {
+                _wasConnected = false;
+                LogEvent("disconnected");
+            }
+            if (_kickAt >= 0f && !_kickDone && t >= _kickAt && _role == Role.Host && cm != null)
+            {
+                _kickDone = true;
+                PlayerController victim = players.Where(p => !p.IsOwner).OrderByDescending(p => p.OwnerId).FirstOrDefault();
+                if (victim != null)
+                    LogEvent($"kick client {victim.OwnerId} ok={cm.ServerKick(victim.OwnerId)}");
             }
 
             if (_bossCatchAt >= 0f && !_bossCatchDone && t >= _bossCatchAt && _role == Role.Host && Match.PenaltySystem.Instance != null)
@@ -675,6 +730,7 @@ namespace PaperPushers.Diagnostics
                 + string.Format(CultureInfo.InvariantCulture, " overlays={0} fpRemote={1} selfHeadHidden={2}", overlays, fpRemote, selfHeadHidden)
                 + BossStatus()
                 + VoiceStatus()
+                + FacesStatus()
                 + MatchStatus());
         }
 

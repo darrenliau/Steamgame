@@ -138,6 +138,30 @@ namespace PaperPushers.Tests
         }
 
         [Test]
+        public void Jitter_CushionGrowsAfterADropout()
+        {
+            var b = new VoiceJitterBuffer(16000, 0.12f);
+            var data = new float[320];
+            var out1 = new float[4000];
+            for (ushort s = 0; s < 6; s++)
+                b.Push(s, s == 0, data, 320);
+            b.Read(out1, 0, 4000); // plays everything and runs dry
+            b.Push(6, false, data, 320);
+            Assert.That(b.Gaps, Is.EqualTo(1));
+            Assert.That(b.TargetSeconds, Is.EqualTo(0.16f).Within(0.001f), "+40 ms");
+            var big = new float[8000];
+            ushort seq = 7;
+            for (int i = 0; i < 10; i++)
+            {
+                for (int k = 0; k < 16; k++)
+                    b.Push(seq++, false, data, 320); // more than any cushion, so it plays…
+                b.Read(big, 0, 8000);                // …then runs dry again
+            }
+            b.Push(seq, false, data, 320);
+            Assert.That(b.TargetSeconds, Is.EqualTo(0.3f).Within(0.001f), "capped at 300 ms");
+        }
+
+        [Test]
         public void Jitter_PausesBetweenSentencesAreNotGaps()
         {
             // Jitter under half a packet interval, so each spurt's first packet arrives first.

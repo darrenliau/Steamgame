@@ -12,7 +12,9 @@ namespace PaperPushers.Voice
     {
         private readonly object _lock = new object();
         private readonly float[] _ring;
-        private readonly int _target;
+        private int _target;
+        private readonly int _maxTarget;
+        private readonly int _growStep;
         private int _read;
         private int _count;
         private bool _buffering = true;
@@ -29,12 +31,17 @@ namespace PaperPushers.Voice
         public int Overflowed { get; private set; }
         public int Buffered { get { lock (_lock) return _count; } }
         public bool Buffering { get { lock (_lock) return _buffering; } }
+        /// <summary>Current cushion. Grows by 40 ms after each dropout (up to 300 ms), so a stuttery link or machine
+        /// trades a little latency for no more blips.</summary>
+        public float TargetSeconds { get { lock (_lock) return _target / (float)SampleRate; } }
 
         public VoiceJitterBuffer(int sampleRate, float targetSeconds = 0.12f, float capacitySeconds = 1f)
         {
             SampleRate = sampleRate;
             _target = Math.Max(0, (int)(sampleRate * targetSeconds));
-            _ring = new float[Math.Max(_target + 1, (int)(sampleRate * capacitySeconds))];
+            _maxTarget = Math.Max(_target, (int)(sampleRate * 0.3f));
+            _growStep = (int)(sampleRate * 0.04f);
+            _ring = new float[Math.Max(_maxTarget + 1, (int)(sampleRate * capacitySeconds))];
         }
 
         public void Push(ushort sequence, bool spurtStart, float[] samples, int count)
@@ -54,7 +61,10 @@ namespace PaperPushers.Voice
                     }
                 }
                 if (_starved && !spurtStart)
+                {
                     Gaps++;
+                    _target = Math.Min(_maxTarget, _target + _growStep); // adapt: keep a bigger cushion from now on
+                }
                 _starved = false;
                 if (spurtStart)
                     _buffering = true; // a fresh cushion for each talk spurt

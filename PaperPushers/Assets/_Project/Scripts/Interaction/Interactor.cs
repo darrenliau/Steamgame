@@ -78,7 +78,8 @@ namespace PaperPushers.Interaction
             {
                 var discipline = GetComponent<PlayerDiscipline>();
                 var busy = GetComponent<LookBusy>();
-                return (discipline != null && discipline.Locked) || (busy != null && (busy.Active || busy.Holding));
+                return (discipline != null && discipline.Locked) || (busy != null && (busy.Active || busy.Holding)) ||
+                       Appearance.DrawingScreen.IsOpen;
             }
         }
 

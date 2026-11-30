@@ -41,6 +41,8 @@ namespace PaperPushers.Voice
 
         // What's happening (tests, bots, UI).
         public int PacketsReceived { get; private set; }
+        /// <summary>Audio samples decoded into the jitter buffer (the audio thread may already have played them).</summary>
+        public long SamplesDecoded { get; private set; }
         public VoiceRoute Route { get; private set; }
         public bool Muffled => _wall && Route == VoiceRoute.Positional;
         /// <summary>0–1: how loud this speaker is for you right now (route, distance, walls; before your volume).</summary>
@@ -97,6 +99,7 @@ namespace PaperPushers.Voice
             EnsureStream(rate);
             _buffer.Push(sequence, spurtStart, _decoded, samples);
             PacketsReceived++;
+            SamplesDecoded += samples;
             _lastPacketTime = Time.time;
             return true;
         }

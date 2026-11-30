@@ -163,7 +163,8 @@ namespace PaperPushers.Player
         {
             // Movement keys still work with a free cursor so you can walk while a menu is open.
             // Frozen while lectured / in HR, or while Looking Busy (P4.3/P4.4).
-            bool frozen = (_discipline != null && _discipline.Locked) || (_lookBusy != null && (_lookBusy.Holding || _lookBusy.Active));
+            bool frozen = (_discipline != null && _discipline.Locked) || (_lookBusy != null && (_lookBusy.Holding || _lookBusy.Active)) ||
+                          Appearance.DrawingScreen.IsOpen;
             Vector2 input = frozen ? Vector2.zero : PlayerInputReader.Move;
             Interaction.CarrySystem carry = _carry;
             bool sprint = PlayerInputReader.Sprint && (carry == null || carry.CanSprint);
@@ -217,6 +218,9 @@ namespace PaperPushers.Player
         }
 
         /// <summary>Avoid re-capturing the cursor when the click was meant for the debug menu.</summary>
-        private static bool DevUiHasMouse() => PaperPushers.Networking.DevMenu.IsPointerOverMenu;
+        private static bool DevUiHasMouse() => PaperPushers.Networking.DevMenu.IsPointerOverMenu || Appearance.DrawingScreen.IsOpen;
+
+        /// <summary>A full-screen UI (the drawing screen) needs the mouse: free it. Clicking the game re-captures it.</summary>
+        public static void ReleaseCursor() => SetCursorCaptured(false);
     }
 }
