@@ -187,10 +187,46 @@ namespace PaperPushers.Networking
             float fov = GUILayout.HorizontalSlider(Player.FirstPersonView.FieldOfView, 60f, 100f);
             if (Mathf.Abs(fov - Player.FirstPersonView.FieldOfView) > 0.5f)
                 Player.FirstPersonView.FieldOfView = fov;
+            DrawVoiceSection();
             GUILayout.Label($"Hand bob: {Player.FirstPersonView.BobIntensity:P0}");
             float bob = GUILayout.HorizontalSlider(Player.FirstPersonView.BobIntensity, 0f, 1f);
             if (Mathf.Abs(bob - Player.FirstPersonView.BobIntensity) > 0.01f)
                 Player.FirstPersonView.BobIntensity = bob;
+        }
+
+        /// <summary>P5 voice settings (move to the real settings screen in P7.2).</summary>
+        private static void DrawVoiceSection()
+        {
+            Voice.VoiceChat me = Voice.VoiceChat.Local;
+            GUILayout.Space(6);
+            string state = me != null && me.HasVoice
+                ? (Voice.VoiceSettings.OpenMic ? "open mic" : $"hold {Voice.VoiceSettings.PushToTalkKey} to talk")
+                : "off — voice chat needs Steam";
+            GUILayout.Label($"<b>Voice</b> — {state}", RichLabel());
+            GUILayout.Label($"Voice volume: {Voice.VoiceSettings.Volume:P0}");
+            float volume = GUILayout.HorizontalSlider(Voice.VoiceSettings.Volume, 0f, 1f);
+            if (Mathf.Abs(volume - Voice.VoiceSettings.Volume) > 0.01f)
+                Voice.VoiceSettings.Volume = volume;
+            bool open = GUILayout.Toggle(Voice.VoiceSettings.OpenMic, " Open mic (no push-to-talk)");
+            if (open != Voice.VoiceSettings.OpenMic)
+                Voice.VoiceSettings.OpenMic = open;
+            if (GUILayout.Button($"Push-to-talk key: {Voice.VoiceSettings.PushToTalkKey}"))
+            {
+                KeyCode[] keys = Voice.VoiceSettings.PushToTalkKeys;
+                int i = System.Array.IndexOf(keys, Voice.VoiceSettings.PushToTalkKey);
+                Voice.VoiceSettings.PushToTalkKey = keys[(i + 1) % keys.Length];
+            }
+            foreach (Voice.VoiceChat v in Object.FindObjectsByType<Voice.VoiceChat>())
+            {
+                if (v.IsOwner)
+                    continue;
+                var id = v.GetComponent<Player.PlayerIdentity>();
+                string name = id != null && !string.IsNullOrEmpty(id.DisplayName) ? id.DisplayName : $"Worker #{v.OwnerId}";
+                bool muted = Voice.VoiceSettings.IsMuted(v.OwnerId);
+                bool now = GUILayout.Toggle(muted, $" Mute {name}");
+                if (now != muted)
+                    Voice.VoiceSettings.SetMuted(v.OwnerId, now);
+            }
         }
 
         private static float UiScale() => Mathf.Clamp(Screen.height / 720f, 1f, 3f);

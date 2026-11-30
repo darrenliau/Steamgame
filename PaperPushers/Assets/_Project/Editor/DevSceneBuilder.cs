@@ -297,6 +297,9 @@ namespace PaperPushers.EditorTools
             root.AddComponent<PlayerDiscipline>();
             root.AddComponent<LookBusy>();
 
+            // P5: proximity voice.
+            AddVoice(root);
+
             // P7.3b: first-person body — arms-only viewmodel under the camera + head hiding / eye camera.
             int armsLayer = CharacterRigBuilder.EnsureArmsLayer();
             CharacterRigBuilder.ViewmodelResult vm = CharacterRigBuilder.BuildViewmodel(cam, _humanController, armsLayer);
@@ -334,6 +337,7 @@ namespace PaperPushers.EditorTools
             BuildOffice();
             BuildInteractables();
             BuildBossProps();
+            BuildVoiceProps();
             Transform[] spawns = BuildSpawnPoints();
             BuildNetworking(playerPrefab, spawns);
             BakeNavMesh(); // before the Boss exists, so he doesn't carve a hole where he stands
@@ -619,6 +623,7 @@ namespace PaperPushers.EditorTools
             SetProperty(view, "toastText", p => p.objectReferenceValue = toast);
             BuildMatchHud(hud.transform);
             BuildBossHud(hud.transform);
+            BuildVoiceHud(hud.transform);
             foreach (Transform t in hud.GetComponentsInChildren<Transform>(true))
                 t.gameObject.layer = 5; // UI: drawn by whichever camera the HUD is assigned to (overlay when hands show)
         }

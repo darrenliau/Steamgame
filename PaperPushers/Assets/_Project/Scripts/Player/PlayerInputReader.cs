@@ -23,6 +23,8 @@ namespace PaperPushers.Player
         bool DropPressed { get; }
         /// <summary>Hold F at a desk: Look Busy (P4.4).</summary>
         bool LookBusyHeld { get; }
+        /// <summary>Push-to-talk held (P5.1).</summary>
+        bool TalkHeld { get; }
     }
 
     /// <summary>
@@ -92,6 +94,9 @@ namespace PaperPushers.Player
         public static bool InteractPressed => Override != null ? Override.InteractPressed : WasPressed(KeyCode.E);
         public static bool DropPressed => Override != null ? Override.DropPressed : WasPressed(KeyCode.Q);
         public static bool LookBusyHeld => Override != null ? Override.LookBusyHeld : IsHeld(KeyCode.F);
+        /// <summary>Push-to-talk (key from <see cref="Voice.VoiceSettings.PushToTalkKey"/>, default T).</summary>
+        public static bool TalkHeld => (Override != null && Override.TalkHeld) || IsHeld(Voice.VoiceSettings.PushToTalkKey);
+        public static bool TalkPressed => WasPressed(Voice.VoiceSettings.PushToTalkKey);
         public static bool EscapePressed => WasPressed(KeyCode.Escape);
         public static bool ToggleMenuPressed => WasPressed(KeyCode.F1);
 
@@ -142,6 +147,10 @@ namespace PaperPushers.Player
                 case KeyCode.E: return InputKey.E;
                 case KeyCode.Q: return InputKey.Q;
                 case KeyCode.F: return InputKey.F;
+                case KeyCode.T: return InputKey.T;
+                case KeyCode.B: return InputKey.B;
+                case KeyCode.G: return InputKey.G;
+                case KeyCode.CapsLock: return InputKey.CapsLock;
                 case KeyCode.Space: return InputKey.Space;
                 case KeyCode.LeftShift: return InputKey.LeftShift;
                 case KeyCode.Escape: return InputKey.Escape;

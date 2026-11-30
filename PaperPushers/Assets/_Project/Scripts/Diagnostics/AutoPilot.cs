@@ -25,6 +25,8 @@ namespace PaperPushers.Diagnostics
     ///   -snitchAt &lt;seconds&gt;        go to your team's office phone and snitch (P4.5)
     ///   -bossCatchAt &lt;seconds&gt;     host: the Boss "catches" the last player to join (network check of the catch broadcast)
     ///   -bossPassive                host: the Boss patrols and notices, but never catches (keeps scripted timelines intact)
+    ///   -voiceTone                  use a test tone instead of the (Steam) microphone (P5)
+    ///   -talkAt &lt;seconds&gt; -talkFor &lt;seconds&gt;  hold push-to-talk for a while
     ///   -leaveAfter &lt;seconds&gt;      Leave the game this long after start
     ///   -quitAfter &lt;seconds&gt;       quit the app this long after start
     /// Prints "[AutoPilot] STATUS ..." once a second, and "[AutoPilot] EVENT ..." on milestones.
@@ -87,6 +89,9 @@ namespace PaperPushers.Diagnostics
         private bool _snitchDone;
         private float _bossCatchAt;
         private bool _bossCatchDone;
+        private float _talkAt = -1f;
+        private float _talkFor;
+        private readonly HashSet<int> _heardFrom = new HashSet<int>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -117,19 +122,52 @@ namespace PaperPushers.Diagnostics
             _pizzaSide = (LaunchArgs.Get("-pizzaSide") ?? "A").ToUpperInvariant();
             _startShiftAt = LaunchArgs.GetFloat("-startShiftAt", -1f);
             _snitchAt = LaunchArgs.GetFloat("-snitchAt", -1f);
+            _talkAt = LaunchArgs.GetFloat("-talkAt", -1f);
+            _talkFor = LaunchArgs.GetFloat("-talkFor", 4f);
+            if (LaunchArgs.Has("-voiceTone"))
+                Voice.VoiceChat.SourceOverride = () => new Voice.ToneVoiceSource();
+            Voice.VoiceChat.Heard += OnVoiceHeard;
             _bossCatchAt = LaunchArgs.GetFloat("-bossCatchAt", -1f);
 
             string capture = LaunchArgs.Get("-capture");
             if (!string.IsNullOrEmpty(capture))
                 _recorder = FrameRecorder.Create(capture, FrameRecorder.CaptureSource.Screen, Screen.width, Screen.height, 15f);
 
-            if (_turnSign != 0 || _buttonAt >= 0f || _napAt >= 0f || _fishAt >= 0f || _pizzaAt >= 0f || _snitchAt >= 0f)
+            if (_turnSign != 0 || _buttonAt >= 0f || _napAt >= 0f || _fishAt >= 0f || _pizzaAt >= 0f || _snitchAt >= 0f || _talkAt >= 0f)
                 PlayerInputReader.Override = this;
 
             TaskStation.LocalTaskCompleted += OnLocalTaskCompleted;
             AI.BossAI.Announced += OnAnnounced;
             Match.PenaltySystem.Caught += OnCaught;
             Match.PenaltySystem.Announced += OnAnnounced;
+        }
+
+        // P5: voice — first packet from each speaker, and per-speaker stats in the status line.
+        private void OnVoiceHeard(Voice.VoiceChat speaker)
+        {
+            if (_heardFrom.Add(speaker.OwnerId))
+                LogEvent($"voice-heard client {speaker.OwnerId}");
+        }
+
+        /// <summary>" voiceSent=N voice=[id:packets:gaps:lost:gain:muffled:route;…]" for everyone we've heard.</summary>
+        private static string VoiceStatus()
+        {
+            var sb = new StringBuilder();
+            int sent = 0;
+            foreach (Voice.VoiceChat v in Object.FindObjectsByType<Voice.VoiceChat>())
+            {
+                if (v.IsOwner)
+                {
+                    sent = v.PacketsSent;
+                    continue;
+                }
+                Voice.VoicePlayback p = v.Playback;
+                if (p == null || p.PacketsReceived == 0)
+                    continue;
+                sb.Append(sb.Length == 0 ? "" : ";").Append(string.Format(CultureInfo.InvariantCulture, "{0}:{1}:{2}:{3}:{4:F2}:{5}:{6}",
+                    v.OwnerId, p.PacketsReceived, p.Buffer?.Gaps ?? 0, p.Buffer?.LostPackets ?? 0, p.Gain, p.Muffled ? 1 : 0, p.Route));
+            }
+            return string.Format(CultureInfo.InvariantCulture, " voiceSent={0} voice=[{1}]", sent, sb);
         }
 
         // P4: what every window hears about the Boss.
@@ -288,6 +326,7 @@ namespace PaperPushers.Diagnostics
             AI.BossAI.Announced -= OnAnnounced;
             Match.PenaltySystem.Caught -= OnCaught;
             Match.PenaltySystem.Announced -= OnAnnounced;
+            Voice.VoiceChat.Heard -= OnVoiceHeard;
             if (TaskSystem.Instance != null)
                 TaskSystem.Instance.TaskCompleted -= OnServerTaskCompleted;
             if (ReferenceEquals(PlayerInputReader.Override, this))
@@ -542,6 +581,7 @@ namespace PaperPushers.Diagnostics
         public bool InteractPressed => _pressThisFrame;
         public bool DropPressed => _dropThisFrame;
         public bool LookBusyHeld => false;
+        public bool TalkHeld => _talkAt >= 0f && _talkFor > 0f && Time.time - _startTime >= _talkAt && Time.time - _startTime < _talkAt + _talkFor;
 
         // ------------------------------------------------------------------ reporting
 
@@ -634,6 +674,7 @@ namespace PaperPushers.Diagnostics
                 self != null ? Vec(self.transform.position) : "-", others, stations, ItemsStatus())
                 + string.Format(CultureInfo.InvariantCulture, " overlays={0} fpRemote={1} selfHeadHidden={2}", overlays, fpRemote, selfHeadHidden)
                 + BossStatus()
+                + VoiceStatus()
                 + MatchStatus());
         }
 

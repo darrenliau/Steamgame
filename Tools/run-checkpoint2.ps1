@@ -57,7 +57,7 @@ $observerLog = Join-Path $out 'observer.log'
 
 # Timelines (each bot's own clock; the client starts ~3 s after the host, the observer ~5 s after):
 #   host:     circle -> starts a 40 s shift at 4 s (5 s briefing; 17:00 at ~49 s) -> fridge fish at 6 s -> microwave -> pizza side A at 23 s -> quit 62
-#   client:   circle -> Test Button 6 s -> Power Nap 8-18 s -> pizza side B at 20 s (= host 23) -> sees results -> Leave 52 s -> quit 56
+#   client:   circle -> Test Button 6 s -> Power Nap 8-18 s -> pizza side B at 20 s (= host 23), talks (test tone) 21-25 s -> sees results -> Leave 52 s -> quit 56
 #   observer: joins after the shift started (late joiner: must get a team + list), reports what it sees,
 #             snitches on Marketing at 12 s (= host ~17, while the client naps) -> quit 54
 #   Boss: passive on the host (patrols and notices, never catches, so the timelines above hold); at host 11 s
@@ -68,7 +68,7 @@ $hostArgs = @('-autohost', '-bot', 'circle-right', '-playername', (Q 'Host Bot')
               '-quitAfter', '62', '-logFile', (Q $hostLog)) + $window
 $clientArgs = @('-autojoin', 'localhost', '-bot', 'circle-left', '-playername', (Q 'Client Bot'),
                 '-capture', (Q (Join-Path $out 'client')), '-buttonAt', '6', '-napAt', '8', '-napFor', '10',
-                '-pizzaAt', '20', '-pizzaSide', 'B',
+                '-pizzaAt', '20', '-pizzaSide', 'B', '-voiceTone', '-talkAt', '21', '-talkFor', '4',
                 '-leaveAfter', '52', '-quitAfter', '56', '-logFile', (Q $clientLog)) + $window
 $observerArgs = @('-autojoin', 'localhost', '-playername', (Q 'Observer Bot'), '-snitchAt', '12', '-quitAfter', '54',
                   '-logFile', (Q $observerLog)) + $window
@@ -100,6 +100,20 @@ function Get-Items([string]$raw) {
             $holders = if ($Matches[3] -eq '-') { @() } else { @($Matches[3].Split(',')) }
             [pscustomobject]@{ Name = $Matches[1]; Id = $Matches[2]; Holders = $holders; Lifted = $Matches[4] -eq '1'
                 Pos = [double[]]@([double]$Matches[5], [double]$Matches[6], [double]$Matches[7]) }
+        }
+    }
+}
+
+# voice=[1:180:0:2:0.95:0:Positional;...] -> speaker id, packets, gaps, lost, gain, muffled, route
+function Get-Voice([string]$raw) {
+    if (-not $raw) { return }
+    $inner = $raw.Trim('[', ']')
+    if (-not $inner) { return }
+    foreach ($e in $inner.Split(';')) {
+        $p = $e.Split(':')
+        if ($p.Count -eq 7) {
+            [pscustomobject]@{ Id = $p[0]; Packets = [int]$p[1]; Gaps = [int]$p[2]; Lost = [int]$p[3]
+                Gain = [double]$p[4]; Muffled = $p[5] -eq '1'; Route = $p[6] }
         }
     }
 }
@@ -140,6 +154,7 @@ function Get-Status([string]$log) {
             T = [double]$h['t']; Connected = $h['connected'] -eq 'True'; Players = [int]$h['players']
             Owned = [int]$h['owned']; Cameras = [int]$h['cameras']; ServerClients = [int]$h['serverClients']
             Overlays = [int]$h['overlays']; FpRemote = [int]$h['fpRemote']; SelfHeadHidden = $h['selfHeadHidden'] -eq 'True'
+            Voice = @(Get-Voice $h['voice'])
             Boss = $(if ($h['boss'] -match '^\(([-\d.]+),([-\d.]+),([-\d.]+)\)~(\w+)~([-\d.]+)$') {
                          [pscustomobject]@{ Pos = [double[]]@([double]$Matches[1], [double]$Matches[2], [double]$Matches[3])
                                             State = $Matches[4]; Suspicion = [double]$Matches[5] } } else { $null })
@@ -374,6 +389,33 @@ $sawCatch = @($hostLog, $clientLog, $observerLog | Where-Object { Select-String 
 $catches = @(Select-String -Path $hostLog -SimpleMatch '[Boss] Caught').Count
 Check 'P4.3 "SEE ME IN MY OFFICE" reaches every client' ($sawCatch -eq 3) "windows that saw the observer caught: $sawCatch/3"
 Check 'P4 Passive Boss caught nobody else' ($catches -eq 1) "$catches catch(es) on the host (1 = the debug catch)"
+
+# ---- Phase 5: proximity voice (the client talks with a test tone for 4 s while carrying the pizza)
+function Get-VoiceFrom($status, [string]$speaker) {
+    # Last stats for that speaker, plus the gain on lines where new packets were arriving (= while they talked).
+    $last = $null; $prev = 0; $gains = @()
+    foreach ($s in $status) {
+        foreach ($v in $s.Voice) {
+            if ($v.Id -ne $speaker) { continue }
+            if ($v.Packets -gt $prev) { $gains += $v.Gain }
+            $prev = $v.Packets; $last = $v
+        }
+    }
+    $avg = if ($gains.Count -gt 0) { ($gains | Measure-Object -Average).Average } else { -1 }
+    [pscustomobject]@{ Last = $last; AvgGain = $avg }
+}
+$clientId = '1'
+$hv = Get-VoiceFrom $hs $clientId
+$ov = Get-VoiceFrom $os $clientId
+$hPackets = if ($hv.Last) { $hv.Last.Packets } else { 0 }
+$oPackets = if ($ov.Last) { $ov.Last.Packets } else { 0 }
+$heardBy = @($hostLog, $observerLog | Where-Object { Select-String -Path $_ -Pattern "EVENT t=[\d.]+ voice-heard client $clientId" -Quiet }).Count
+Check 'P5.1 Voice relayed: host and observer hear the client' ($hPackets -ge 100 -and $oPackets -ge 100 -and $heardBy -eq 2) "host $hPackets packets, observer $oPackets packets (4 s at ~50/s)"
+$hGaps = if ($hv.Last) { $hv.Last.Gaps } else { -1 }
+$oGaps = if ($ov.Last) { $ov.Last.Gaps } else { -1 }
+$hLost = if ($hv.Last) { $hv.Last.Lost } else { -1 }
+Check 'P5.2 No audible gaps' ($hGaps -eq 0 -and $oGaps -eq 0) "dropouts: host $hGaps, observer $oGaps (lost packets on host: $hLost)"
+Check 'P5.2 Quieter further away (host next to the talker, observer across the office)' ($hv.AvgGain -gt 0.6 -and $ov.AvgGain -ge 0 -and $hv.AvgGain -gt $ov.AvgGain + 0.3) ('gain while talking: host {0:F2}, observer {1:F2}' -f $hv.AvgGain, $ov.AvgGain)
 
 # ---- Leaving (3 players -> the client leaves -> host sees 2)
 $leftOk = [bool](Select-String -Path $hostLog -Pattern 'EVENT t=[\d.]+ player-left now 2')

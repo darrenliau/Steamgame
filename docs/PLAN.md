@@ -274,20 +274,29 @@ Players and the Boss are stylised low-poly humans (GDD §9 updated) with animati
 
 ## Phase 5 — Proximity Voice *(ARCHITECTURE step 8)* — *parallel with Phase 4*
 
-### P5.1 Capture & relay
+### P5.1 ✅ Capture & relay (Steam mic path unverified until Checkpoint 3)
 - **Depends:** P0.4
 - **Do:** `Voice/VoiceCapture` (owner): Steam Voice (`SteamUser.StartVoiceRecording`, `GetAvailableVoice`, `GetVoice`), push-to-talk (`T`) + optional voice activation; send compressed packets via an unreliable `ServerRpc` → host relays with `ObserversRpc` (exclude sender).
 - **Done when:** two Steam clients hear each other (non-positional).
+- **Status (2026-11-30):** ✅ Pipeline built and tested; the Steam microphone part is 👤 unverified until the two-PC Steam test (Checkpoint 3).
+  - `Voice/VoiceChat` on the Player: push-to-talk (T, or B/G/CapsLock) or open mic. Packets go to the host via an unreliable `ServerRpc`, and the host relays them with `ObserversRpc(ExcludeOwner)`.
+  - Packets carry a codec tag (`Voice/VoicePacket`): **Steam Voice** (`SteamUser.StartVoiceRecording/GetVoice/DecompressVoice`) for real microphones, and **16 kHz µ-law** for the test-tone source (`ToneVoiceSource`), so the whole pipeline is tested without Steam.
+  - Local games without Steam have no microphone: pressing talk shows "Voice chat needs Steam".
+  - Tests: `VoiceTests` (codec, framing). `Phase5VoiceTests`: holding T sends ~50 packets/s and the host relays them. Checkpoint 2 bot run: the client talks for 4 s and the host and observer each receive more than 100 packets.
 
-### P5.2 Positional playback
+### P5.2 ✅ Positional playback
 - **Depends:** P5.1
 - **Do:** `Voice/VoicePlayback` per remote player: `DecompressVoice` → ring buffer → streaming `AudioClip` on a 3D `AudioSource` at the head; rolloff ~15 m; low-pass when a wall is between listener and speaker. Speaking indicator over the name tag.
 - **Done when:** voice gets quieter with distance and muffled through walls; no audible gaps at 150 ms simulated latency.
+- **Status (2026-11-30):** ✅ `Voice/VoicePlayback` (at mouth height on each player): decode, then `VoiceJitterBuffer`, which holds back 120 ms per talk spurt, fills lost or late packets with silence and counts mid-sentence dropouts. It feeds a streaming AudioClip on a 3D AudioSource with linear rolloff (1–15 m). A raycast for a wall between your camera and their mouth (people and items don't count) applies a 1 kHz low-pass and ×0.55 volume. A "<)))" icon floats over talkers.
+  - **150 ms latency:** tested in `VoiceTests` by simulating 150 ms ± 40 ms jitter with 2% loss: 0 dropouts, while a late packet with no cushion is a dropout. Not tested with FishNet's latency simulator on a real connection.
+  - **Other tests:** `Phase5VoiceTests` covers distance gain, the meeting-room wall muffling, and PA/phone going 2D. The bot run checks 0 dropouts at host and observer, and the host (next to the talker) hearing them much louder than the observer across the office.
 
-### P5.3 PA system & desk phones
+### P5.3 ✅ PA system & desk phones
 - **Depends:** P5.2
 - **Do:** PA mic at reception (2D, global while held); desk phone call between two phones (2D between two players).
 - **Done when:** both work; voice settings (volume, PTT key, mute player) in a settings panel.
+- **Status (2026-11-30):** ✅ `Interaction/PaMicrophone` on the reception desk: hold E and everyone hears you in 2D at full volume (it also makes Chatter noise the Boss can hear). `Interaction/DeskPhone` line 1 runs meeting room ↔ break room: when both handsets are held, the two callers hear each other in 2D; people nearby still hear them normally. The HUD shows "● TALKING", "ON THE PA" and "ON THE PHONE". The Dev Menu has voice volume, open mic, a push-to-talk key cycle and per-player mute (`Voice/VoiceSettings`, PlayerPrefs). These move to the real settings screen in P7.2. Tests: `Phase5VoiceTests` (PA on air, phone line). A connected two-person call is only covered by the routing rule tests.
 
 > Voice requires Steam. In local Tugboat tests, voice is disabled with a clear on-screen notice.
 
@@ -420,3 +429,4 @@ Record choices made during implementation (date — decision — why).
 - 2026-11-29 — Build order change (human): **do P7.3b (first-person body) next, before Phase 4.** Not started yet; design notes are in the P7.3b task (head bone collapsed for the owner + eye-following camera for legs/body; arms-only viewmodel copy on a `FirstPersonArms` layer drawn by an overlay camera; carried item moves to the viewmodel hands for its carrier).
 - 2026-11-30 — P7.3b done (see its status). Next: **Phase 4 (the Boss)**; Checkpoint 3 (two-PC Steam test) still deferred to the end by the human.
 - 2026-11-30 — **Phase 4 (the Boss) done** (P4.1–P4.5, see statuses). Snitch rule as built: a true tip needs a rival slacking *right now* (he goes to the nearest one); otherwise your team and you get the warning. Bot runs keep the Boss passive. Next: **Phase 5 (proximity voice)** / Phase 6; Checkpoint 3 (two-PC Steam test) still deferred to the end by the human.
+- 2026-11-30 — **Phase 5 (proximity voice) done** (see statuses). Voice packets carry a codec tag: Steam Voice for real microphones, 16 kHz µ-law for the test tone, so tests and bots cover the whole pipeline without Steam. Local (non-Steam) games have no microphone, as planned. The Steam microphone path is verified in Checkpoint 3. Next: **Phase 6 (Draw Your Worker)**.
