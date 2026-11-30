@@ -5,8 +5,8 @@ using UnityEngine;
 namespace PaperPushers.Networking
 {
     /// <summary>
-    /// Temporary IMGUI debug menu for milestones 1–3: host/join locally or over Steam.
-    /// Replaced by a real main menu later. Press F1 to hide/show; Esc frees the mouse to click it.
+    /// IMGUI debug menu (milestones 1–3). Since P7.2 the real menus (UI/MenuController) do everything a player needs;
+    /// this stays as a debug tool: hidden unless you press F1 (or start with -devmenu). Esc frees the mouse to click it.
     /// </summary>
     public class DevMenu : MonoBehaviour
     {
@@ -15,9 +15,13 @@ namespace PaperPushers.Networking
         /// <summary>True while the mouse is over the menu (so a click doesn't re-capture the cursor).</summary>
         public static bool IsPointerOverMenu { get; private set; }
 
+        /// <summary>Shown? (Hidden by default since P7.2 — F1 toggles it.)</summary>
+        public bool Visible => _visible;
+
         [SerializeField] private string localAddress = "localhost";
 
-        private bool _visible = true;
+        // P7.2: the real menus replace this; it's a debug tool now (F1, or start with -devmenu).
+        private bool _visible = Diagnostics.LaunchArgs.Has("-devmenu");
         private Rect _area;
 
         private void Update()

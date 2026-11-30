@@ -355,10 +355,19 @@ Players and the Boss are stylised low-poly humans (GDD §9 updated) with animati
     - 👤 Two-person pizza delivery hasn't been played; the bot teams are mixed, so it's covered only by the two-player step rule. Check it in the playtest.
     - Arcade is hold-to-play, not a real minigame yet; that's polish for later.
 
-### P7.2 Real menus & settings
+### P7.2 ✅ Real menus & settings
 - **Depends:** P3.5
 - **Do:** main menu (Host Steam / Join via invite / Local test / Customise / Settings / Quit), lobby screen (player list, teams, ready-up, host starts), pause menu, settings (mouse sensitivity, FOV, volumes, PTT key, hide drawings). Retire `DevMenu` (keep behind a debug key).
 - **Done when:** a new player can host, invite, play and quit without touching debug UI.
+- **Status (2026-11-30):** ✅ `UI/MenuController` + one generated menu canvas (controls found by name). It shows the right screen for the state:
+  - **Main menu:** host on Steam, a Steam status line, local test host/join address, Customise (draw your face), Settings, Quit.
+  - **Lobby panel** (left side; the office stays playable): players with team and ready ✔, I'm ready, switch team, invite Steam friends (lobby owner), host Start ("Start anyway (n/m ready)" if not everyone is), host Play Again after results, Customise, Settings, Leave, per-player Mute, and host Kick.
+  - **Pause:** Esc during a shift: Resume, Settings, host "End the shift now", Leave, Quit.
+  - **Settings:** mouse sensitivity, FOV, master and voice volume, hand bob, show hands, open mic, push-to-talk key, hide custom drawings.
+  - `Match/LobbyReady` syncs ready-up, cleared when a shift starts. `Player/GameSettings` stores sensitivity and master volume. Automated runs always use the defaults, so a player's own settings can't change a test.
+  - The Dev Menu is a debug tool now: hidden unless you press F1 or start with `-devmenu`.
+  - **Tests:** `Phase7MenuTests` clicks through the whole trip using only menu buttons: main menu → host local test → lobby (listed with team) → ready → settings (values saved) → start → Esc pause → resume → leave → main menu. The debug menu stays hidden.
+  - 👤 Steam hosting and inviting from the new menu are checked in Checkpoint 3 (the buttons call the same SteamLobby code as before).
 
 ### P7.3 Juice pass (greybox-level)
 - **Depends:** P7.1

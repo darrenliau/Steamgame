@@ -26,7 +26,6 @@ namespace PaperPushers.Player
         [SerializeField] private Transform cameraPivot;
         [Tooltip("Camera under cameraPivot. Disabled until we know we own this player.")]
         [SerializeField] private Camera playerCamera;
-        [SerializeField] private float mouseSensitivity = 0.1f;
         [SerializeField] private Vector3 thirdPersonOffset = new Vector3(0.6f, 0.3f, -3f);
 
         [Header("Body")]
@@ -153,7 +152,7 @@ namespace PaperPushers.Player
                 return;
 
             // Mouse delta is already per-frame: don't multiply by deltaTime.
-            Vector2 look = PlayerInputReader.LookDelta * mouseSensitivity;
+            Vector2 look = PlayerInputReader.LookDelta * GameSettings.MouseSensitivity;
             transform.Rotate(0f, look.x, 0f);                 // yaw turns the whole body
             _pitch = Mathf.Clamp(_pitch - look.y, -80f, 80f); // pitch only tilts the camera
             cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
@@ -218,9 +217,14 @@ namespace PaperPushers.Player
         }
 
         /// <summary>Avoid re-capturing the cursor when the click was meant for the debug menu.</summary>
-        private static bool DevUiHasMouse() => PaperPushers.Networking.DevMenu.IsPointerOverMenu || Appearance.DrawingScreen.IsOpen;
+        private static bool DevUiHasMouse() =>
+            PaperPushers.Networking.DevMenu.IsPointerOverMenu || Appearance.DrawingScreen.IsOpen || UI.MenuController.BlocksGame ||
+            (UnityEngine.EventSystems.EventSystem.current != null && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject());
 
         /// <summary>A full-screen UI (the drawing screen) needs the mouse: free it. Clicking the game re-captures it.</summary>
         public static void ReleaseCursor() => SetCursorCaptured(false);
+
+        /// <summary>Back to the game (Resume): capture the mouse again.</summary>
+        public static void CaptureCursor() => SetCursorCaptured(true);
     }
 }

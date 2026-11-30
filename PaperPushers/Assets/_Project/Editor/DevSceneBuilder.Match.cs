@@ -45,6 +45,7 @@ namespace PaperPushers.EditorTools
             SetProperty(match, "gameMode", p => p.objectReferenceValue = slackOff);
             AddPenaltySystem(go, awards); // P4.3
             go.AddComponent<PaperPushers.Appearance.AppearanceRegistry>(); // P6.2
+            go.AddComponent<LobbyReady>(); // P7.2
         }
 
         /// <summary>Team home zones: Accounts (blue) west, Marketing (orange) east of the open plan.</summary>

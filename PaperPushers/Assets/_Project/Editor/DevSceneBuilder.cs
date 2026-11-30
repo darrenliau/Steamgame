@@ -140,7 +140,7 @@ namespace PaperPushers.EditorTools
                 EditorUtility.ClearProgressBar();
             }
 
-            Debug.Log($"[Setup] Done. Open {ScenePath}, press Play, then click 'Host' in the Dev Menu.");
+            Debug.Log($"[Setup] Done. Open {ScenePath}, press Play, then click 'Host local test' in the main menu.");
         }
 
         // ------------------------------------------------------------------ project
@@ -348,6 +348,7 @@ namespace PaperPushers.EditorTools
             BuildHomeZones();
             BuildHud();
             BuildDrawingScreen();
+            BuildMenus(); // P7.2
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
