@@ -92,7 +92,7 @@ namespace PaperPushers.UI
             sb.Append(match.Winner == TeamId.None ? "<b>It's a draw!</b>\n\n" : $"<b>{TeamManager.NameOf(match.Winner)} win!</b>\n\n");
             foreach (AwardEntry a in match.Awards)
                 sb.Append($"<b>{a.Title}</b>: {a.Winner}  <i>({a.Detail})</i>\n");
-            sb.Append("\n<i>The host can start the next shift from the Dev Menu.</i>");
+            sb.Append("\n<i>The host can play again from the lobby panel (Esc frees the mouse).</i>");
             return sb.ToString();
         }
 

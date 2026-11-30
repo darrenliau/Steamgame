@@ -87,7 +87,8 @@ namespace PaperPushers.EditorTools
             var panel = new GameObject("ResultsPanel", typeof(RectTransform));
             panel.transform.SetParent(hud, false);
             var rt = (RectTransform)panel.transform;
-            rt.sizeDelta = new Vector2(780f, 540f);
+            rt.sizeDelta = new Vector2(760f, 540f);
+            rt.anchoredPosition = new Vector2(185f, 0f); // right of the lobby panel (P7.2)
             var bg = panel.AddComponent<UnityEngine.UI.Image>();
             bg.color = new Color(0.08f, 0.09f, 0.13f, 0.85f);
             bg.raycastTarget = false;
